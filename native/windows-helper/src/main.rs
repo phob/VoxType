@@ -15,6 +15,7 @@ fn main() {
     let command = env::args().nth(1).unwrap_or_else(|| "help".to_string());
     let result = match command.as_str() {
         "active-window" => active_window_json(),
+        "watch-foreground" => watch_foreground(),
         "focused-text" => focused_text_json(),
         "focus-window" => focus_window_from_arg(),
         "set-system-mute" => set_system_mute_from_arg(),
@@ -34,7 +35,7 @@ fn main() {
         "type-text" => type_text_from_stdin(),
         "message-text" => message_text_from_stdin(),
         "help" | "--help" | "-h" => {
-            println!("Usage: voxtype-windows-helper active-window | focused-text [max-before] [max-after] | focus-window <hwnd> | set-system-mute <true|false> | send-hotkey <accelerator> | wait-hotkey-release <accelerator> | modifier-hotkeys [--include-injected] <accelerator>... | capture-screenshot <output.png> [--active-window | --hwnd <hwnd>] | ocr-image <input.png> | message-targets [hwnd] | mute-capture-session <process-id> [process-name] | restore-capture-session | input-devices | record-wav <output.wav> [--capture-mode shared|exclusive-preferred|exclusive-required] [--input-device <name>] [--emit-realtime-pcm16] [--vad-model <silero.onnx>] | record-wav-session [--capture-mode shared] [--input-device <name>] [--emit-realtime-pcm16] [--vad-model <silero.onnx>] | process-wav <input.wav> <output.wav> [--vad-model <silero.onnx>] | paste-text | type-text [delay-ms] | message-text [focused-control|character-messages] [hwnd]");
+            println!("Usage: voxtype-windows-helper active-window | watch-foreground | focused-text [max-before] [max-after] | focus-window <hwnd> | set-system-mute <true|false> | send-hotkey <accelerator> | wait-hotkey-release <accelerator> | modifier-hotkeys [--include-injected] <accelerator>... | capture-screenshot <output.png> [--active-window | --hwnd <hwnd>] | ocr-image <input.png> | message-targets [hwnd] | mute-capture-session <process-id> [process-name] | restore-capture-session | input-devices | record-wav <output.wav> [--capture-mode shared|exclusive-preferred|exclusive-required] [--input-device <name>] [--emit-realtime-pcm16] [--vad-model <silero.onnx>] | record-wav-session [--capture-mode shared] [--input-device <name>] [--emit-realtime-pcm16] [--vad-model <silero.onnx>] | process-wav <input.wav> <output.wav> [--vad-model <silero.onnx>] | paste-text | type-text [delay-ms] | message-text [focused-control|character-messages] [hwnd]");
             Ok(())
         }
         _ => Err(format!("Unknown command: {command}")),
@@ -241,6 +242,16 @@ fn active_window_json() -> Result<(), String> {
 #[cfg(not(windows))]
 fn active_window_json() -> Result<(), String> {
     Err("active-window is only supported on Windows.".to_string())
+}
+
+#[cfg(windows)]
+fn watch_foreground() -> Result<(), String> {
+    windows_impl::watch_foreground()
+}
+
+#[cfg(not(windows))]
+fn watch_foreground() -> Result<(), String> {
+    Err("watch-foreground is only supported on Windows.".to_string())
 }
 
 #[cfg(windows)]

@@ -1,5 +1,9 @@
 # Planning Changelog
 
+## 2026-11-10
+
+- Game hotkey suspension no longer polls `active-window` every 2 s, which started a helper process and a conhost each time (60 process starts per idle minute). One long-lived `watch-foreground` helper reports the foreground window on `EVENT_SYSTEM_FOREGROUND`, so suspension reacts at once and idle process starts drop to 0 (`scripts/measure-process-starts.ps1`).
+
 ## 2026-10-14
 
 - Replaced fullscreen-app dictation hotkey suspension with game detection: the Windows helper's `active-window` reports `isGame` when the foreground executable is listed in Xbox Game Bar's `HKCU\System\GameConfigStore\Children`. Fullscreen matched every maximized window on a display with an auto-hidden taskbar and could not tell a game from a browser or video player.

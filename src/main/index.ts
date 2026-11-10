@@ -48,12 +48,14 @@ let registeredDictationHotkey: string | null = null;
 let registeredDictationHoldHotkey: string | null = null;
 let dictationSuspendedForGame = false;
 let suspendedProcessName: string | null = null;
-let gameSuspensionTimer: ReturnType<typeof setInterval> | null = null;
+let foregroundWatch: Promise<{ stop: () => void }> | null = null;
+let foregroundWindow: ActiveWindowInfo | null = null;
 let updateCheckTimer: ReturnType<typeof setInterval> | null = null;
 let hotkeysManuallySuspended = false;
 let revealMainWindowOnReady = false;
 const holdToDictateThresholdMs = 700;
 const updateCheckIntervalMs = 60 * 60 * 1000;
+const foregroundWatchRestartDelayMs = 2_000;
 const isDeveloperBuild = !app.isPackaged;
 const hasDevRendererUrl = Boolean(process.env.ELECTRON_RENDERER_URL);
 // Sizes of the overlay card. The window adds a transparent margin for the card's shadow.
@@ -657,19 +659,44 @@ function registerDictationHotkeys(settings: AppSettings): void {
   registeredDictationHoldHotkey ??= registerDictationHoldHotkey(settings);
 }
 function startGameSuspensionWatch(): void {
-  if (gameSuspensionTimer) {
+  if (foregroundWatch) {
     return;
   }
-  gameSuspensionTimer = setInterval(() => {
-    void refreshGameHotkeySuspension();
-  }, 2000);
+  const watch = windowsHelperService.watchForegroundWindow(
+    (window) => {
+      if (foregroundWatch !== watch) {
+        return;
+      }
+      foregroundWindow = window;
+      void refreshGameHotkeySuspension();
+    },
+    (error) => {
+      console.warn("[voxtype] foreground watcher stopped", error.message);
+      if (foregroundWatch === watch) {
+        stopGameSuspensionWatch();
+        setTimeout(() => {
+          void refreshGameHotkeySuspension();
+        }, foregroundWatchRestartDelayMs);
+      }
+    }
+  );
+  foregroundWatch = watch;
+  watch.catch((error: unknown) => {
+    console.warn("[voxtype] foreground watcher unavailable", error instanceof Error ? error.message : String(error));
+    if (foregroundWatch === watch) {
+      foregroundWatch = null;
+    }
+  });
 }
 function stopGameSuspensionWatch(): void {
-  if (!gameSuspensionTimer) {
-    return;
-  }
-  clearInterval(gameSuspensionTimer);
-  gameSuspensionTimer = null;
+  void foregroundWatch?.then(
+    (watch) => {
+      watch.stop();
+    },
+    () => undefined
+  );
+  foregroundWatch = null;
+  foregroundWindow = null;
 }
 async function refreshGameHotkeySuspension(): Promise<void> {
   const settings = await settingsStore.get();
@@ -687,7 +714,7 @@ async function refreshGameHotkeySuspension(): Promise<void> {
     return;
   }
   startGameSuspensionWatch();
-  const activeWindow = await windowsHelperService.getActiveWindow().catch(() => null);
+  const activeWindow = foregroundWindow;
   const profile = findAppProfile(settings.appProfiles, activeWindow?.processName ?? null);
   const shouldSuspend =
     activeWindow !== null &&

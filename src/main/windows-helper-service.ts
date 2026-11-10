@@ -297,6 +297,57 @@ export class WindowsHelperService {
     });
   }
 
+  /**
+   * Starts the helper's foreground watch (see `watch-foreground` in the helper). `onWindow` gets the
+   * foreground window at start and after every change. `onExit` fires when the helper stops on its own.
+   */
+  async watchForegroundWindow(
+    onWindow: (window: ActiveWindowInfo) => void,
+    onExit: (error: Error) => void
+  ): Promise<{ stop: () => void }> {
+    const helperPath = await this.resolveHelperPath();
+
+    if (!helperPath) {
+      throw new Error("Windows helper executable was not found.");
+    }
+
+    const child = spawn(helperPath, ["watch-foreground"], { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+    let stopped = false;
+    let remainder = "";
+    let output = "";
+
+    child.stdout.on("data", (chunk: Buffer) => {
+      const { complete, remainder: rest } = splitCompleteStdoutLines(`${remainder}${chunk.toString("utf8")}`);
+      remainder = rest;
+      for (const line of complete.split(/\r?\n/).filter(Boolean)) {
+        const window = parseActiveWindowLine(line);
+        if (window) {
+          onWindow(window);
+        } else {
+          output += `${line}\n`;
+        }
+      }
+    });
+    child.stderr.on("data", (chunk: Buffer) => {
+      output += chunk.toString("utf8");
+    });
+    child.once("error", (error) => {
+      output += `${error.message}\n`;
+    });
+    child.once("close", (code) => {
+      if (!stopped) {
+        onExit(new Error(output.trim() || `Foreground watcher exited with code ${String(code)}.`));
+      }
+    });
+
+    return {
+      stop: () => {
+        stopped = true;
+        child.stdin.end();
+      }
+    };
+  }
+
   async captureScreenshot(
     mode: ScreenshotCaptureMode,
     targetHwnd?: string | null
@@ -1444,6 +1495,15 @@ function isActiveWindowInfo(value: unknown): value is HelperActiveWindow {
     (info.bounds === undefined || info.bounds === null || isWindowBounds(info.bounds)) &&
     (info.isGame === undefined || typeof info.isGame === "boolean")
   );
+}
+
+function parseActiveWindowLine(line: string): ActiveWindowInfo | null {
+  try {
+    const parsed: unknown = JSON.parse(line);
+    return isActiveWindowInfo(parsed) ? normalizeActiveWindowInfo(parsed) : null;
+  } catch {
+    return null;
+  }
 }
 
 function normalizeActiveWindowInfo(value: HelperActiveWindow): ActiveWindowInfo {

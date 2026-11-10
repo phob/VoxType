@@ -125,7 +125,7 @@ async function checkApp(windows: { game: string; maximized: string; cover: strin
     })})`);
     await setProfileSuspension(page, focusAndRead(windows.game), "auto");
 
-    // The app re-checks the foreground window every 2 s.
+    // The helper's foreground watch tells the app about each focus change.
     focus(windows.game);
     await waitForStatus(page, (status) => status.dictationSuspendedForGame);
     const inGame = await tapStartsDictation(page, windows.game);
@@ -273,9 +273,9 @@ function waitForStatus(page: RendererPage, predicate: (status: HotkeyStatus) => 
   }, 6_000);
 }
 
-/** Waits out two foreground re-checks, for cases where the hotkey status should not change. */
+/** Gives the foreground watch time to react, for cases where the hotkey status should not change. */
 function afterForegroundChecks(): Promise<void> {
-  return sleep(4_500);
+  return sleep(1_000);
 }
 
 function loadedSettings(page: RendererPage): Promise<LoadedSettings> {
