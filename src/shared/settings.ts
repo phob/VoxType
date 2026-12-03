@@ -24,10 +24,12 @@ import {
   isLlmCleanupBackendPreference,
   isLlmCleanupModelPreference,
   isLlmCleanupProvider,
+  isProfileCleanupLevel,
   type CleanupLevel,
   type LlmCleanupBackendPreference,
   type LlmCleanupModelPreference,
-  type LlmCleanupProvider
+  type LlmCleanupProvider,
+  type ProfileCleanupLevel
 } from "./llm-cleanup";
 import { isSherpaRuntimeBackend, type SherpaRuntimeBackend } from "./sherpa-runtimes";
 
@@ -84,6 +86,7 @@ export interface AppProfile {
   processPath: string | null;
   insertionMode: InsertionMode;
   writingStyle: WritingStyle;
+  llmCleanupLevel: ProfileCleanupLevel;
   recordingCoordinationMode: RecordingCoordinationMode;
   recordingStartHotkey: string;
   recordingStopHotkey: string;
@@ -96,6 +99,22 @@ export interface AppProfile {
   createdAt: string;
   updatedAt: string;
 }
+
+export type AppProfileEditableFields = Pick<
+  AppProfile,
+  | "insertionMode"
+  | "writingStyle"
+  | "llmCleanupLevel"
+  | "recordingCoordinationMode"
+  | "recordingStartHotkey"
+  | "recordingStopHotkey"
+  | "postTranscriptionHotkey"
+  | "whisperLanguage"
+  | "dictationModeId"
+  | "forbidCloudDictation"
+  | "cloudPromptPackOcrEnabled"
+  | "dictationHotkeySuspension"
+>;
 
 export interface AppSettings {
   modelDirectory: string;
@@ -401,6 +420,7 @@ export function createAppProfile(input: {
     processPath: typeof input.processPath === "string" ? input.processPath : null,
     insertionMode: defaults.insertionMode,
     writingStyle: defaults.writingStyle,
+    llmCleanupLevel: "inherit",
     recordingCoordinationMode: defaults.recordingCoordinationMode,
     recordingStartHotkey: defaults.recordingStartHotkey ?? "",
     recordingStopHotkey: defaults.recordingStopHotkey ?? "",
@@ -454,6 +474,7 @@ function sanitizeAppProfiles(value: unknown): AppProfile[] {
       processPath: typeof item.processPath === "string" ? item.processPath : null,
       insertionMode: sanitizeProfileInsertionMode(processName, item.insertionMode),
       writingStyle: isWritingStyle(item.writingStyle) ? item.writingStyle : "default",
+      llmCleanupLevel: isProfileCleanupLevel(item.llmCleanupLevel) ? item.llmCleanupLevel : "inherit",
       recordingCoordinationMode: isRecordingCoordinationMode(item.recordingCoordinationMode)
         ? item.recordingCoordinationMode
         : "none",
@@ -722,7 +743,7 @@ function sanitizeCleanupCustomPrompts(
     return typeof item === "string" ? item.slice(0, 20_000) : defaults[level];
   };
 
-  return { light: prompt("light"), rewrite: prompt("rewrite") };
+  return { light: prompt("light"), rewrite: prompt("rewrite"), restructure: prompt("restructure") };
 }
 
 function sanitizeRealtimeVadThresholdOverride(value: unknown): number | null {

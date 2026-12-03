@@ -9,11 +9,16 @@ export const llmCleanupProviderValues = ["local", "openai", "anthropic"] as cons
 
 /**
  * How much cleanup may change. "light" keeps the spoken words (fillers, self-corrections, punctuation);
- * "rewrite" also fixes grammar, word choice and phrasing, like an editor would.
+ * "rewrite" fixes grammar, word choice and phrasing; "restructure" reorganizes rambling or broken
+ * spoken thoughts into clear, idiomatic written prose in the same language.
  */
-export type CleanupLevel = "light" | "rewrite";
+export type CleanupLevel = "light" | "rewrite" | "restructure";
 
-export const cleanupLevelValues = ["light", "rewrite"] as const;
+export const cleanupLevelValues = ["light", "rewrite", "restructure"] as const;
+
+export type ProfileCleanupLevel = "inherit" | CleanupLevel;
+
+export const profileCleanupLevelValues = ["inherit", ...cleanupLevelValues] as const;
 
 export function isLlmCleanupProvider(value: unknown): value is LlmCleanupProvider {
   return typeof value === "string" && (llmCleanupProviderValues as readonly string[]).includes(value);
@@ -21,6 +26,10 @@ export function isLlmCleanupProvider(value: unknown): value is LlmCleanupProvide
 
 export function isCleanupLevel(value: unknown): value is CleanupLevel {
   return typeof value === "string" && (cleanupLevelValues as readonly string[]).includes(value);
+}
+
+export function isProfileCleanupLevel(value: unknown): value is ProfileCleanupLevel {
+  return typeof value === "string" && (profileCleanupLevelValues as readonly string[]).includes(value);
 }
 
 export interface CloudCleanupModel {

@@ -15,7 +15,12 @@ import { type OpenAiCredentialStatus } from "../../../shared/openai-credentials"
 import { type AppSettings } from "../../../shared/settings";
 
 const providerNames: Record<CloudCleanupProvider, string> = { openai: "OpenAI", anthropic: "Anthropic" };
-const levelNames: Record<CleanupLevel, string> = { light: "Light", rewrite: "Rewrite" };
+const levelNames: Record<CleanupLevel, string> = { light: "Light", rewrite: "Rewrite", restructure: "Restructure" };
+const levelDescriptions: Record<CleanupLevel, string> = {
+  light: "Removes fillers and self-corrections, fixes punctuation, formats lists.",
+  rewrite: "Fixes grammar, word choice and phrasing. Keeps meaning, names and numbers.",
+  restructure: "Reorganizes spoken thoughts into clear, natural prose. Ideal for LLM prompts and letters."
+};
 
 // Settings rows for AI cleanup. Owns its install/status, API key and try-it state so the rest of the app
 // only sees the settings fields.
@@ -29,7 +34,6 @@ export function ReleaseCleanupSettings({
   const [status, setStatus] = useState<LlmCleanupStatus | null>(null);
   const [installing, setInstalling] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [changedAt, setChangedAt] = useState(0);
   const cloudProvider = settings.llmCleanupProvider === "local" ? null : settings.llmCleanupProvider;
 
   const refresh = useCallback(async () => {
@@ -49,20 +53,18 @@ export function ReleaseCleanupSettings({
     settings.offlineMode
   ]);
 
-  // The server loads the model in the background after a change; poll until it settles. After idle
-  // time it is stopped on purpose and loads again when a recording starts, so "stopped" alone is final.
+  // Poll while llama-server is starting. When stopped it loads on demand when a recording starts, so
+  // "stopped" is already final.
   useEffect(() => {
-    const justChanged = Date.now() - changedAt < 10_000;
-    if (status?.provider !== "local" || (status.server !== "starting" && !(justChanged && status.enabled && status.server === "stopped"))) {
+    if (status?.provider !== "local" || status.server !== "starting") {
       return;
     }
     const timer = window.setTimeout(() => void refresh(), 1_000);
     return () => { window.clearTimeout(timer); };
-  }, [refresh, status, changedAt]);
+  }, [refresh, status]);
 
   async function applyAndInstall(patch: Partial<AppSettings>): Promise<void> {
     setError(null);
-    setChangedAt(Date.now());
     await updateSettings(patch);
     const next = await window.voxtype.llmCleanup.getStatus();
     setStatus(next);
@@ -107,11 +109,7 @@ export function ReleaseCleanupSettings({
           <label className="setting-row">
             <span>
               <strong>AI cleanup editing</strong>
-              <small>
-                {settings.llmCleanupLevel === "rewrite"
-                  ? "Fixes grammar, word choice and phrasing. Keeps meaning, names and numbers."
-                  : "Removes fillers and self-corrections, fixes punctuation, formats lists."}
-              </small>
+              <small>{levelDescriptions[settings.llmCleanupLevel]}</small>
             </span>
             <select
               disabled={installing}
@@ -125,6 +123,7 @@ export function ReleaseCleanupSettings({
             >
               <option value="light">Light: keep my words</option>
               <option value="rewrite">Rewrite: fix grammar and phrasing</option>
+              <option value="restructure">Restructure: reorganize into clear prose</option>
             </select>
           </label>
           <CleanupPromptRow key={settings.llmCleanupLevel} level={settings.llmCleanupLevel} settings={settings} updateSettings={updateSettings} />

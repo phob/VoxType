@@ -1,3 +1,4 @@
+import { type ProfileCleanupLevel } from "../../../shared/llm-cleanup";
 import { dictationModes } from "../../../shared/asr";
 import {
   type AppProfile,
@@ -47,6 +48,13 @@ export const writingStyleOptions: SelectOption<AppProfile["writingStyle"]>[] = [
   { label: "Chat", value: "chat" },
   { label: "Professional", value: "professional" },
   { label: "Raw (no AI cleanup)", value: "raw" }
+];
+
+export const profileCleanupLevelOptions: SelectOption<ProfileCleanupLevel>[] = [
+  { label: "Inherit", meta: "use global AI cleanup editing level", value: "inherit" },
+  { label: "Light", meta: "keep my words", value: "light" },
+  { label: "Rewrite", meta: "fix grammar and phrasing", value: "rewrite" },
+  { label: "Restructure", meta: "reorganize into clear prose", value: "restructure" }
 ];
 
 export const whisperLanguageOptions: SelectOption<WhisperLanguage>[] = [

@@ -3,7 +3,7 @@
 // Never throws: when the LLM fails or is rejected, the deterministic result is used.
 import { guardCleanupOutput } from "../shared/cleanup-guard";
 import { buildCleanupMessages, buildCleanupRetryMessages, cleanupMaxTokens, type CleanupPromptInput } from "../shared/cleanup-prompt";
-import { finishText, stripHesitations } from "../shared/cleanup-text";
+import { finishText, stripHesitations, stripPauseCommas } from "../shared/cleanup-text";
 import { type CleanupLevel, type LlmCleanupProvider, type TranscriptCleanup } from "../shared/llm-cleanup";
 import { type ChatCompletion, type CleanupChat } from "./cleanup-chat";
 
@@ -31,7 +31,8 @@ export async function runCleanup(
     return { text: "", completion, record: { status: "applied", ...base, durationMs: elapsed(), inputText: input.text } };
   }
 
-  const messages = buildCleanupMessages({ ...input, level, text: prepared });
+  const promptText = stripPauseCommas(prepared);
+  const messages = buildCleanupMessages({ ...input, level, text: promptText });
   const chatOptions = { maxTokens: cleanupMaxTokens(prepared, level), signal };
 
   const ask = async () => {

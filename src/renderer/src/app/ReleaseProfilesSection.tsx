@@ -1,9 +1,10 @@
 import { type ReactElement } from "react";
 import { Trash2, UserPlus, X } from "lucide-react";
 import { type AppProfile } from "../../../shared/settings";
-import { ReleaseIcon, ReleaseSelect, insertionModeLabel, profileWhisperLanguageLabel, writingStyleLabel } from "./app-helpers";
+import { ReleaseIcon, ReleaseSelect, insertionModeLabel, profileCleanupLevelLabel, profileWhisperLanguageLabel, writingStyleLabel } from "./app-helpers";
 import {
   insertionModeOptions,
+  profileCleanupLevelOptions,
   profileCloudPromptPackOcrOptions,
   profileDictationHotkeySuspensionOptions,
   profileDictationModeOptions,
@@ -60,6 +61,12 @@ export function ReleaseProfilesSection(props: ReadyAppViewProps): ReactElement {
                           <small>Style</small>
                           {writingStyleLabel(profile.writingStyle)}
                         </span>
+                        {profile.llmCleanupLevel === "inherit" ? null : (
+                          <span>
+                            <small>AI editing</small>
+                            {profileCleanupLevelLabel(profile.llmCleanupLevel)}
+                          </span>
+                        )}
                         <span>
                           <small>Language</small>
                           {profileWhisperLanguageLabel(profile.whisperLanguage)}
@@ -163,6 +170,19 @@ export function ReleaseProfilesSection(props: ReadyAppViewProps): ReactElement {
                         onChange={(value) =>
                           void updateAppProfile(selectedProfile, {
                             writingStyle: value
+                          })
+                        }
+                      />
+                    </div>
+                    <div className="release-field">
+                      <span>AI cleanup editing</span>
+                      <ReleaseSelect
+                        ariaLabel={`AI cleanup editing for ${selectedProfile.displayName}`}
+                        options={profileCleanupLevelOptions}
+                        value={selectedProfile.llmCleanupLevel}
+                        onChange={(value) =>
+                          void updateAppProfile(selectedProfile, {
+                            llmCleanupLevel: value
                           })
                         }
                       />

@@ -240,18 +240,7 @@ export class TranscriptionService {
    */
   async prewarm(processName: string | null): Promise<void> {
     try {
-      const settings = await this.settingsStore.get();
-      const mode = resolveDictationMode(settings, findAppProfile(settings.appProfiles, processName));
-      const model = getModelById(resolveLocalModelId(settings, mode));
-
-      if (mode.providerId !== "local-whisper" || !model) {
-        return;
-      }
-
-      const executable =
-        settings.whisperExecutablePath.trim() ||
-        (await this.runtimeService.getExecutablePath({ allowInstall: false, preference: settings.whisperRuntimeBackend }));
-      const config = executable ? whisperServerConfig(executable, join(settings.modelDirectory, model.fileName)) : null;
+      const config = await this.resolveWhisperServerConfig(processName);
 
       if (config) {
         await this.whisperServer.ensure(config);
@@ -261,8 +250,35 @@ export class TranscriptionService {
     }
   }
 
+  /** Called after settings changes: stop a running whisper-server if its config changed; never start a cold server. */
+  async applySettings(): Promise<void> {
+    if (this.whisperServer.state === "stopped") {
+      return;
+    }
+
+    const config = await this.resolveWhisperServerConfig(null);
+    if (!config || !this.whisperServer.matchesConfig(config)) {
+      this.whisperServer.stop();
+    }
+  }
+
   stop(): void {
     this.whisperServer.stop();
+  }
+
+  private async resolveWhisperServerConfig(processName: string | null): Promise<WhisperServerConfig | null> {
+    const settings = await this.settingsStore.get();
+    const mode = resolveDictationMode(settings, findAppProfile(settings.appProfiles, processName));
+    const model = getModelById(resolveLocalModelId(settings, mode));
+
+    if (mode.providerId !== "local-whisper" || !model) {
+      return null;
+    }
+
+    const executable =
+      settings.whisperExecutablePath.trim() ||
+      (await this.runtimeService.getExecutablePath({ allowInstall: false, preference: settings.whisperRuntimeBackend }));
+    return executable ? whisperServerConfig(executable, join(settings.modelDirectory, model.fileName)) : null;
   }
 
   // The warm whisper-server when the runtime ships one; whisper-cli (model loaded per call) otherwise

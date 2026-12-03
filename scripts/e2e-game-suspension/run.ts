@@ -49,6 +49,7 @@ interface LoadedSettings {
 interface TestWindow {
   title: string;
   process: ReturnType<typeof spawn>;
+  hwnd: Promise<string | null>;
 }
 
 // Ctrl+Space would collide with a running VoxType; F14 is unassigned.
@@ -76,9 +77,9 @@ async function main(): Promise<void> {
     "$form.BackColor = 'Black'"
   ]);
   try {
-    const gameHwnd = await waitFor(async () => findWindow("voxtype-e2e-game", game.title), 15_000);
-    const maximizedHwnd = await waitFor(async () => findWindow("powershell", maximized.title), 15_000);
-    const coverHwnd = await waitFor(async () => findWindow("powershell", cover.title), 15_000);
+    const gameHwnd = await game.hwnd;
+    const maximizedHwnd = await maximized.hwnd;
+    const coverHwnd = await cover.hwnd;
     if (!gameHwnd || !maximizedHwnd || !coverHwnd) {
       throw new Error(`Test windows did not appear (game ${String(gameHwnd)}, maximized ${String(maximizedHwnd)}, cover ${String(coverHwnd)}).`);
     }
@@ -124,6 +125,10 @@ async function checkApp(windows: { game: string; maximized: string; cover: strin
       suspendDictationHotkeysInGames: true
     })})`);
     await setProfileSuspension(page, focusAndRead(windows.game), "auto");
+    await sleep(1_000);
+    const whisperAtStartup = childProcessCount(app.pid, "whisper-server.exe");
+    check("startup keeps whisper-server stopped", whisperAtStartup === 0,
+      `${String(whisperAtStartup)} whisper-server process(es) spawned at startup`);
 
     // The helper's foreground watch tells the app about each focus change.
     focus(windows.game);
@@ -141,8 +146,15 @@ async function checkApp(windows: { game: string; maximized: string; cover: strin
     const inCover = await tapStartsAndStops(page, windows.cover);
     check("hotkey in the borderless monitor-covering window starts and stops dictation", inCover, `started and stopped ${String(inCover)} (expected true)`);
 
+    const whisperBeforeGame = await waitFor(async () => {
+      const count = childProcessCount(app.pid, "whisper-server.exe");
+      return count > 0 ? count : null;
+    }, 10_000);
     focus(windows.game);
     const autoSuspended = await waitForStatus(page, (status) => status.dictationSuspendedForGame);
+    const whisperUnloadedInGame = await waitFor(async () => (childProcessCount(app.pid, "whisper-server.exe") === 0 ? true : null), 10_000);
+    check("focusing a game unloads whisper-server", whisperBeforeGame !== null && whisperUnloadedInGame === true,
+      `before game ${String(whisperBeforeGame ?? 0)}, in game ${String(childProcessCount(app.pid, "whisper-server.exe"))}`);
     await setProfileSuspension(page, focusAndRead(windows.game), "never");
     await afterForegroundChecks();
     const onNever = await tapStartsAndStops(page, windows.game);
@@ -214,16 +226,27 @@ function openForm(executable: string, label: string, setup: string[]): TestWindo
     "$form.StartPosition = 'Manual'",
     `$form.Text = '${title}'`,
     ...setup,
+    "$form.Add_Shown({ [Console]::Out.WriteLine(('0x{0:x}' -f $form.Handle.ToInt64())); [Console]::Out.Flush() })",
     "[void]$form.ShowDialog()"
   ].join("; ");
-  return { title, process: spawn(executable, ["-NoProfile", "-Command", script], { stdio: "ignore" }) };
-}
-
-function findWindow(processName: string, title: string): Promise<string | null> {
-  const hwnd = spawnSync("powershell.exe", ["-NoProfile", "-Command",
-    `Get-Process ${processName} -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -like '*${title}*' } | Select-Object -First 1 | ForEach-Object { '0x{0:x}' -f $_.MainWindowHandle.ToInt64() }`
-  ], { encoding: "utf8" }).stdout.trim();
-  return Promise.resolve(hwnd || null);
+  const child = spawn(executable, ["-NoProfile", "-Command", script], { stdio: ["ignore", "pipe", "ignore"] });
+  const hwnd = new Promise<string | null>((resolveHwnd) => {
+    let buffer = "";
+    const timer = setTimeout(() => { resolveHwnd(null); }, 15_000);
+    const finish = (value: string | null) => {
+      clearTimeout(timer);
+      resolveHwnd(value);
+    };
+    child.stdout?.on("data", (chunk: Buffer) => {
+      buffer += chunk.toString("utf8");
+      const match = /0x[0-9a-f]+/i.exec(buffer);
+      if (match) {
+        finish(match[0]);
+      }
+    });
+    child.once("exit", () => { finish(null); });
+  });
+  return { title, process: child, hwnd };
 }
 
 /**
@@ -308,6 +331,16 @@ async function tapStartsAndStops(page: RendererPage, hwnd: string): Promise<bool
   press(hwnd);
   const stopped = await waitFor(async () => (!(await dictationState(page)).recording ? true : null), 5_000);
   return started === true && stopped === true;
+}
+
+function childProcessCount(parentPid: number | undefined, name: string): number {
+  if (!parentPid) {
+    return 0;
+  }
+  const output = spawnSync("powershell.exe", ["-NoProfile", "-Command",
+    `@(Get-CimInstance Win32_Process -Filter "ParentProcessId = ${String(parentPid)} AND Name = '${name}'").Count`
+  ], { encoding: "utf8" }).stdout.trim();
+  return Number.parseInt(output, 10) || 0;
 }
 
 function collectLog(app: ReturnType<typeof spawn>, log: string[]): void {

@@ -7,10 +7,13 @@ import { type CleanupStyle } from "./cleanup-prompt";
 // "ah"/"oh" (interjections) or "mhm" (means yes in a chat). "um" is also a German preposition
 // ("um 10 Uhr"), so it only counts when a comma, period or the end follows, as Whisper writes it.
 const hesitation = String.raw`(?:u+h+m*|u+m{2,}|e+r+m+|h+m+|ä+h+m*|ö+h+m*|e+h+m+|um(?=[,.]|$))`;
+// Comma-wrapped hesitations (", ähm,", ", uh, um,") are spoken pause fillers: drop the paired
+// commas with them so a stray leading comma does not survive into fallback or LLM input.
+const pairedCommaHesitation = new RegExp(String.raw`,\s*(?:${hesitation}\s*,\s*)+`, "giu");
 const hesitationPattern = new RegExp(String.raw`(^|[\s,.;:!?(])${hesitation}(?=$|[\s,.;:!?)])[,.]?`, "giu");
 
 export function stripHesitations(text: string): string {
-  let result = text;
+  let result = text.replace(pairedCommaHesitation, " ");
   let previous: string;
 
   // Repeat: adjacent hesitations ("uh, um,") share their separating whitespace.
@@ -26,6 +29,25 @@ export function stripHesitations(text: string): string {
     .replace(/(^|\n)[ \t]*[,.;:][ \t]*/g, "$1")
     .replace(/,([.!?])/g, "$1")
     .replace(/,{2,}/g, ",")
+    .trim();
+}
+
+/**
+ * Strips non-numeric commas before sending ASR text to the LLM so speaking-pause commas
+ * (especially in German) cannot anchor the model into keeping ungrammatical commas.
+ * Commas inside numbers ("3,50", "1,000") are preserved; callers keep the original text for fallback.
+ */
+export function stripPauseCommas(text: string): string {
+  return text
+    .replace(/,+/g, (match, offset: number, source: string) => {
+      const before = offset > 0 ? source[offset - 1] : "";
+      const after = source[offset + match.length] ?? "";
+      if (/\d/.test(before) && /\d/.test(after)) {
+        return match;
+      }
+      return /\s/.test(after) || after === "" || /[.!?;:)\]]/.test(after) ? "" : " ";
+    })
+    .replace(/[ \t]{2,}/g, " ")
     .trim();
 }
 

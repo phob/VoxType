@@ -59,8 +59,10 @@ Decision:
   (beam 5 / best-of 5, `-sns`, one request per speech chunk). If the server cannot start or a request
   fails, that dictation falls back to `whisper-cli`.
 - Both model servers (whisper-server, llama-server) start loading when a recording starts and stop
-  after 15 minutes without a dictation (`src/main/local-server-process.ts`). Loading overlaps with
-  speaking, so idle VoxType does not hold VRAM and dictation does not wait for a cold model.
+  after 15 minutes without a dictation (`src/main/local-server-process.ts`), as well as immediately
+  when game hotkey suspension activates (once any active recording or transcription finishes). App
+  startup and settings changes never boot a cold server. Loading overlaps with speaking, so idle
+  VoxType does not hold VRAM and dictation does not wait for a cold model.
 - When the dictation hotkey is pressed, the helper's `focused-text` command reads up to 600
   characters before the caret through UI Automation (TextPattern2 caret, else selection, else
   ValuePattern; never password fields). The last 300 characters go to the cleanup prompt as

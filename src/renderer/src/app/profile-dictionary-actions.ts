@@ -168,6 +168,7 @@ export function useProfileDictionaryActions(
     const nextProfile = {
       insertionMode: patch.insertionMode ?? profile.insertionMode,
       writingStyle: patch.writingStyle ?? profile.writingStyle,
+      llmCleanupLevel: patch.llmCleanupLevel ?? profile.llmCleanupLevel,
       recordingCoordinationMode:
         patch.recordingCoordinationMode ?? profile.recordingCoordinationMode,
       recordingStartHotkey: patch.recordingStartHotkey ?? profile.recordingStartHotkey,

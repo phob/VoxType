@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import {
   type AppProfile,
+  type AppProfileEditableFields,
   type AppSettings,
   type SettingsPatch,
   createAppProfile,
@@ -38,7 +39,7 @@ export class SettingsStore {
       llmCleanupBackend: "auto",
       llmCleanupProvider: "local",
       llmCleanupLevel: "light",
-      llmCleanupCustomPrompts: { light: "", rewrite: "" },
+      llmCleanupCustomPrompts: { light: "", rewrite: "", restructure: "" },
       llmCleanupOpenAiModelId: defaultCloudCleanupModelIds.openai,
       llmCleanupAnthropicModelId: defaultCloudCleanupModelIds.anthropic,
       cloudDictationConsentAccepted: false,
@@ -134,20 +135,7 @@ export class SettingsStore {
 
   async updateAppProfile(
     processName: string,
-    patch: Pick<
-      AppProfile,
-      | "insertionMode"
-      | "writingStyle"
-      | "recordingCoordinationMode"
-      | "recordingStartHotkey"
-      | "recordingStopHotkey"
-      | "postTranscriptionHotkey"
-      | "whisperLanguage"
-      | "dictationModeId"
-      | "forbidCloudDictation"
-      | "cloudPromptPackOcrEnabled"
-      | "dictationHotkeySuspension"
-    >
+    patch: AppProfileEditableFields
   ): Promise<AppSettings> {
     const settings = await this.get();
     const existing = findAppProfile(settings.appProfiles, processName);
@@ -163,6 +151,7 @@ export class SettingsStore {
               ...profile,
               insertionMode: patch.insertionMode,
               writingStyle: patch.writingStyle,
+              llmCleanupLevel: patch.llmCleanupLevel,
               recordingCoordinationMode: patch.recordingCoordinationMode,
               recordingStartHotkey: patch.recordingStartHotkey,
               recordingStopHotkey: patch.recordingStopHotkey,

@@ -12,7 +12,7 @@ import { type SherpaModel } from "../../../shared/sherpa-models";
 import { type OcrPromptContext } from "../../../shared/ocr-context";
 import { type OcrResult } from "../../../shared/ocr";
 import { type ProviderLanguageHint } from "../../../shared/provider-language";
-import { type AppProfile, type AppSettings, type InsertionMode } from "../../../shared/settings";
+import { type AppProfile, type AppProfileEditableFields, type AppSettings, type InsertionMode } from "../../../shared/settings";
 import { type TranscriptEntry } from "../../../shared/transcripts";
 import { type UpdateStatus } from "../../../shared/updates";
 import {
@@ -73,22 +73,7 @@ export interface AppDerivedState {
   updateButtonLabel: string;
 }
 
-export type AppProfilePatch = Partial<
-  Pick<
-    AppProfile,
-    | "insertionMode"
-    | "writingStyle"
-    | "recordingCoordinationMode"
-    | "recordingStartHotkey"
-    | "recordingStopHotkey"
-    | "postTranscriptionHotkey"
-    | "whisperLanguage"
-    | "dictationModeId"
-    | "forbidCloudDictation"
-    | "cloudPromptPackOcrEnabled"
-    | "dictationHotkeySuspension"
-  >
->;
+export type AppProfilePatch = Partial<AppProfileEditableFields>;
 
 export interface SettingsActions {
   refresh: () => Promise<void>;

@@ -23,7 +23,7 @@ import {
   type TranscriptCleanup
 } from "../shared/llm-cleanup";
 import { isHighSignalOcrPromptTerm } from "../shared/prompt-context";
-import { type AppSettings, findAppProfile } from "../shared/settings";
+import { type AppProfile, type AppSettings, findAppProfile } from "../shared/settings";
 import { type AnthropicCredentialStore, type ApiKeyStore } from "./api-key-store";
 import { downloadAndExpandZip, downloadFile, findFile } from "./archive-download";
 import { AnthropicCleanupChat, type CleanupChat, LocalCleanupChat, OpenAiCleanupChat } from "./cleanup-chat";
@@ -50,7 +50,6 @@ export class LlmCleanupService {
   private hardwareReport: Promise<HardwareAccelerationReport> | null = null;
   private installing: Promise<LlmCleanupStatus> | null = null;
   private lastError: string | null = null;
-  private warmConfigKey: string | null = null;
   // Reused across dictations so the HTTPS connection to the provider can stay open.
   private cloudChat: { key: string; chat: CleanupChat } | null = null;
 
@@ -95,31 +94,42 @@ export class LlmCleanupService {
   }
 
   /** Called when a recording starts: load the model while the user speaks (it unloads after idle time). */
-  prewarm(): Promise<void> {
-    return this.applySettings();
-  }
-
-  /** Called at startup and after settings changes: warm up when enabled and installed, stop otherwise. */
-  async applySettings(): Promise<void> {
+  async prewarm(processName?: string | null): Promise<void> {
     const settings = await this.settingsStore.get();
 
     if (!settings.llmCleanupEnabled || settings.llmCleanupProvider !== "local") {
-      this.server.stop();
       return;
     }
 
     const config = await this.serverConfig(settings);
-    const configKey = JSON.stringify(config);
+    if (!config || (this.server.matchesConfig(config) && (this.server.state === "ready" || this.server.state === "starting"))) {
+      return;
+    }
 
-    // Any settings change lands here; only warm up when the server is not already warm for this config.
-    if (config && (this.server.state !== "ready" || configKey !== this.warmConfigKey)) {
-      this.warmConfigKey = configKey;
-      const model = resolveLlmCleanupModel(settings.llmCleanupModelId, config.backend);
-      const level = settings.llmCleanupLevel;
-      void warmUpCleanup(new LocalCleanupChat(this.server, config, model.id), level, settings.llmCleanupCustomPrompts[level]).catch((error: unknown) => {
-        this.warmConfigKey = null;
-        this.lastError = error instanceof Error ? error.message : String(error);
-      });
+    const model = resolveLlmCleanupModel(settings.llmCleanupModelId, config.backend);
+    const profile = findAppProfile(settings.appProfiles, processName ?? null);
+    const level = resolveEffectiveCleanupLevel(settings, profile);
+    void warmUpCleanup(new LocalCleanupChat(this.server, config, model.id), level, settings.llmCleanupCustomPrompts[level]).catch((error: unknown) => {
+      this.lastError = error instanceof Error ? error.message : String(error);
+    });
+  }
+
+  /** Called after settings changes: stop a running server if disabled or its config changed; never start a cold server. */
+  async applySettings(): Promise<void> {
+    if (this.server.state === "stopped") {
+      return;
+    }
+
+    const settings = await this.settingsStore.get();
+
+    if (!settings.llmCleanupEnabled || settings.llmCleanupProvider !== "local") {
+      this.stop();
+      return;
+    }
+
+    const config = await this.serverConfig(settings);
+    if (!config || !this.server.matchesConfig(config)) {
+      this.stop();
     }
   }
 
@@ -134,13 +144,14 @@ export class LlmCleanupService {
     }
 
     const provider = settings.llmCleanupProvider;
+    const level = resolveEffectiveCleanupLevel(settings, profile);
     // On-screen (OCR) terms go to a cloud provider only where the cloud Prompt Pack may contain them.
     const ocrAllowed = provider === "local" || resolveCloudPromptPackOcrEnabled(settings, profile);
     const input = {
       text,
       style,
-      level: settings.llmCleanupLevel,
-      customSystemPrompt: settings.llmCleanupCustomPrompts[settings.llmCleanupLevel],
+      level,
+      customSystemPrompt: settings.llmCleanupCustomPrompts[level],
       textBefore: context.textBefore,
       terms: await this.cleanupTerms(ocrAllowed ? context : { ...context, ocrTerms: [] }),
       provider
@@ -196,6 +207,7 @@ export class LlmCleanupService {
   }
 
   stop(): void {
+    this.lastError = null;
     this.server.stop();
   }
 
@@ -323,4 +335,10 @@ export class LlmCleanupService {
 
 function cloudModelFor(settings: AppSettings, provider: CloudCleanupProvider): CloudCleanupModel {
   return getCloudCleanupModel(provider, provider === "openai" ? settings.llmCleanupOpenAiModelId : settings.llmCleanupAnthropicModelId);
+}
+
+function resolveEffectiveCleanupLevel(settings: AppSettings, profile: AppProfile | null) {
+  return profile?.llmCleanupLevel && profile.llmCleanupLevel !== "inherit"
+    ? profile.llmCleanupLevel
+    : settings.llmCleanupLevel;
 }

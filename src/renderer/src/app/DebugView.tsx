@@ -1,4 +1,5 @@
 import { type ReactElement } from "react";
+import { type ProfileCleanupLevel } from "../../../shared/llm-cleanup";
 import { type AppProfile, type InsertionMode, type ProfileWhisperLanguage, type WhisperRuntimePreference } from "../../../shared/settings";
 import { type DictionaryEntry } from "../../../shared/dictionary";
 import { type GpuDevice } from "../../../shared/hardware";
@@ -11,7 +12,7 @@ import {
   gpuFitLabel,
   pngBytesToDataUrl,
 } from "./app-helpers";
-import { debugTabs, profileWhisperLanguageOptions } from "./app-options";
+import { debugTabs, profileCleanupLevelOptions, profileWhisperLanguageOptions } from "./app-options";
 import { DebugDictationSection } from "./DebugDictationSection";
 import { DebugSettingsSection } from "./DebugSettingsSection";
 import { type ReadyAppViewProps } from "./app-types";
@@ -319,6 +320,7 @@ export function DebugView(props: ReadyAppViewProps): ReactElement {
                   <th>path</th>
                   <th>insertion</th>
                   <th>style</th>
+                  <th>cleanup</th>
                   <th>language</th>
                 </tr>
               </thead>
@@ -362,6 +364,22 @@ export function DebugView(props: ReadyAppViewProps): ReactElement {
                       </td>
                       <td>
                         <select
+                          value={profile.llmCleanupLevel}
+                          onChange={(event) =>
+                            void updateAppProfile(profile, {
+                              llmCleanupLevel: event.target.value as ProfileCleanupLevel
+                            })
+                          }
+                        >
+                          {profileCleanupLevelOptions.map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.value}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td>
+                        <select
                           value={profile.whisperLanguage}
                           onChange={(event) =>
                             void updateAppProfile(profile, {
@@ -380,7 +398,7 @@ export function DebugView(props: ReadyAppViewProps): ReactElement {
                   ))
                 ) : (
                   <tr>
-                    <td colSpan={6}>empty</td>
+                    <td colSpan={7}>empty</td>
                   </tr>
                 )}
               </tbody>
@@ -497,7 +515,7 @@ export function DebugView(props: ReadyAppViewProps): ReactElement {
                     ))
                   ) : (
                     <tr>
-                      <td colSpan={6}>empty</td>
+                      <td colSpan={7}>empty</td>
                     </tr>
                   )}
                 </tbody>

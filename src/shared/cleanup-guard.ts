@@ -50,7 +50,9 @@ export interface GuardInput {
 }
 
 export function guardCleanupOutput(input: GuardInput & { level?: CleanupLevel }): CleanupVerdict {
-  return input.level === "rewrite" ? guardRewriteOutput(input) : guardLightOutput(input);
+  return input.level === "rewrite" || input.level === "restructure"
+    ? guardRewriteOutput(input)
+    : guardLightOutput(input);
 }
 
 // Rewrite level: the wording may change freely, so word-level checks do not apply. What a rewrite must

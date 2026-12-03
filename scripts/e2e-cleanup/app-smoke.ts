@@ -21,7 +21,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseCursorContext } from "../../src/shared/cursor-context";
 import { appDataDir, createPipelineContext, e2eOutDir, tryGit } from "../e2e-dictation/pipeline";
-import { connectToRenderer, sleep, waitFor, type RendererPage } from "../e2e-app/cdp";
+import { connectToRenderer, sleep, type RendererPage } from "../e2e-app/cdp";
 
 interface Check {
   name: string;
@@ -36,7 +36,6 @@ const checks: Check[] = [];
 async function main(): Promise<void> {
   const englishWav = requireFile(join(e2eOutDir, "work", "en-no-wait.current.wav"));
   await checkFocusedTextInNotepad();
-  const whisperServersBefore = processCount("whisper-server");
   const electron = resolve("node_modules/electron/dist/electron.exe");
   // Hosts that are Electron apps themselves (editors, terminals) export ELECTRON_RUN_AS_NODE, which would
   // start VoxType as plain Node.
@@ -58,7 +57,8 @@ async function main(): Promise<void> {
       llmCleanupBackend: "vulkan",
       appProfiles: [
         { processName: "powershell.exe", writingStyle: "raw" },
-        { processName: "keepass.exe", writingStyle: "default", forbidCloudDictation: true }
+        { processName: "keepass.exe", writingStyle: "default", forbidCloudDictation: true },
+        { processName: "zed.exe", writingStyle: "default", llmCleanupLevel: "restructure" }
       ]
     })})`);
 
@@ -70,10 +70,13 @@ async function main(): Promise<void> {
       `runtime ${installed.runtime.status}, ${installed.model.name} ${installed.model.status}, ${String(Math.round(performance.now() - installStartedAt))} ms`);
 
     await page.evaluate("window.voxtype.settings.update({ llmCleanupEnabled: true })");
-    await waitFor(async () => {
-      const status = await page.evaluate<{ server: string }>("window.voxtype.llmCleanup.getStatus()");
-      return status.server === "ready" || status.server === "error" ? status : null;
-    }, 60_000);
+    await sleep(1_000);
+    const statusBeforeDictation = await page.evaluate<{ server: string }>("window.voxtype.llmCleanup.getStatus()");
+    const whisperBeforeDictation = childProcessCount(app.pid, "whisper-server.exe");
+    const llamaBeforeDictation = llamaServersUnder(userDataDir);
+    check("startup and settings edits keep local model servers stopped",
+      statusBeforeDictation.server === "stopped" && whisperBeforeDictation === 0 && llamaBeforeDictation === 0,
+      `cleanup server ${statusBeforeDictation.server}, ${String(whisperBeforeDictation)} whisper-server, ${String(llamaBeforeDictation)} llama-server`);
     await page.screenshotSettings(join(e2eOutDir, "cleanup-settings.png"));
 
     const cleaned = await transcribe(page, englishWav, null);
@@ -98,7 +101,7 @@ async function main(): Promise<void> {
     await Promise.race([appExited, sleep(15_000)]);
     const appGone = app.exitCode !== null;
     const leftover = llamaServersUnder(userDataDir);
-    const whisperLeftover = processCount("whisper-server") - whisperServersBefore;
+    const whisperLeftover = childProcessCount(app.pid, "whisper-server.exe");
     check("quitting stops both model servers", appGone && leftover === 0 && whisperLeftover === 0,
       `app ${appGone ? "exited" : "still running"}, ${String(leftover)} llama-server and ${String(whisperLeftover)} whisper-server left`);
   } finally {
@@ -115,6 +118,7 @@ async function main(): Promise<void> {
 interface Dictation {
   text: string;
   cleanupStatus: string | null;
+  cleanupLevel: string | null;
   cleanupMs: number | null;
   cleanupReason: string | null;
   cleanupProvider: string | null;
@@ -131,6 +135,7 @@ async function transcribe(page: RendererPage, wavPath: string, processName: stri
     return {
       text: result.entry.text,
       cleanupStatus: cleanup?.status ?? null,
+      cleanupLevel: cleanup?.level ?? null,
       cleanupMs: cleanup?.durationMs ?? null,
       cleanupReason: cleanup?.reason ?? null,
       cleanupProvider: cleanup?.provider ?? null,
@@ -163,6 +168,10 @@ async function checkCloudCleanup(page: RendererPage, englishWav: string): Promis
   const rewritten = await transcribe(page, englishWav, null);
   check("OpenAI rewrites a dictation", rewritten.cleanupStatus === "applied" && rewritten.cleanupProvider === "openai" && /friday/i.test(rewritten.text) && !/thursday|no wait/i.test(rewritten.text),
     `${rewritten.cleanupStatus ?? "no cleanup"} by ${rewritten.cleanupModel ?? "-"} in ${String(rewritten.cleanupMs ?? "-")} ms: "${rewritten.text}"`);
+
+  const profileRestructured = await transcribe(page, englishWav, "zed.exe");
+  check("app profile overrides cleanup level to restructure", profileRestructured.cleanupStatus === "applied" && profileRestructured.cleanupLevel === "restructure" && /friday/i.test(profileRestructured.text),
+    `${profileRestructured.cleanupStatus ?? "no cleanup"} (${profileRestructured.cleanupLevel ?? "-"}) by ${profileRestructured.cleanupModel ?? "-"}: "${profileRestructured.text}"`);
 
   const learner = "uh I am working here since two years and I become every week the same question";
   const blocked = await transcribe(page, englishWav, "keepass.exe");
@@ -211,8 +220,13 @@ async function checkFocusedTextInNotepad(): Promise<void> {
   }
 }
 
-function processCount(name: string): number {
-  const output = spawnSync("powershell.exe", ["-NoProfile", "-Command", `@(Get-Process ${name} -ErrorAction SilentlyContinue).Count`], { encoding: "utf8" }).stdout.trim();
+function childProcessCount(parentPid: number | undefined, name: string): number {
+  if (!parentPid) {
+    return 0;
+  }
+  const output = spawnSync("powershell.exe", ["-NoProfile", "-Command",
+    `@(Get-CimInstance Win32_Process -Filter "ParentProcessId = ${String(parentPid)} AND Name = '${name}'").Count`
+  ], { encoding: "utf8" }).stdout.trim();
   return Number.parseInt(output, 10) || 0;
 }
 

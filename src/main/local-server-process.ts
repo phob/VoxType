@@ -47,6 +47,10 @@ export class LocalServerProcess {
     return this.lastError;
   }
 
+  get activeKey(): string | null {
+    return this.running?.key ?? null;
+  }
+
   /**
    * Starts the server for `key` (restarting it when the key changed), waits until it is healthy and
    * returns its base URL. Serialized so a warm-up and a request cannot both spawn a process.
@@ -62,6 +66,7 @@ export class LocalServerProcess {
     const running = this.running;
     this.running = null;
     this.serverState = "stopped";
+    this.lastError = null;
 
     if (this.idleTimer) {
       clearTimeout(this.idleTimer);

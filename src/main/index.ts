@@ -7,7 +7,7 @@ import { getCloudDictationReadiness } from "../shared/cloud-status";
 import { type DictionaryCreateInput, type DictionaryPatch } from "../shared/dictionary";
 import { buildOcrPromptContext, type OcrPromptContext } from "../shared/ocr-context";
 import { type SpeechSegment } from "../shared/speech-segments";
-import { type AppProfile, type AppSettings, type InsertionMode, type SettingsPatch, findAppProfile, shouldSuspendDictationHotkeys } from "../shared/settings";
+import { type AppProfile, type AppProfileEditableFields, type AppSettings, type InsertionMode, type SettingsPatch, findAppProfile, shouldSuspendDictationHotkeys } from "../shared/settings";
 import { type CursorContext } from "../shared/cursor-context";
 import { type HotkeyStatus, isModifierOnlyAccelerator } from "../shared/hotkeys";
 import { type ActiveWindowInfo, type DictationHotkeyState, type NativeRecordingOptions, type RecordingOverlayState } from "../shared/windows-helper";
@@ -48,6 +48,7 @@ let registeredDictationHotkey: string | null = null;
 let registeredDictationHoldHotkey: string | null = null;
 let dictationSuspendedForGame = false;
 let suspendedProcessName: string | null = null;
+let activeLocalTranscriptions = 0;
 let foregroundWatch: Promise<{ stop: () => void }> | null = null;
 let foregroundWindow: ActiveWindowInfo | null = null;
 let updateCheckTimer: ReturnType<typeof setInterval> | null = null;
@@ -141,7 +142,15 @@ async function applySettingsSideEffects(settings: AppSettings): Promise<void> {
   applyStartupSettings(settings);
   startAutomaticUpdateChecks(settings);
   void llmCleanupService.applySettings();
+  void transcriptionService.applySettings();
   await registerConfiguredHotkeys();
+}
+function stopLocalModelsIfIdle(): void {
+  if (dictationHotkeyState.recording || activeLocalTranscriptions > 0) {
+    return;
+  }
+  llmCleanupService.stop();
+  transcriptionService.stop();
 }
 function shouldStartMinimized(settings: AppSettings): boolean {
   return !isDeveloperBuild && settings.startMinimized;
@@ -319,6 +328,9 @@ function stopDictationHotkey(discard = false): boolean {
     ocrContext: null
   };
   mainWindow?.webContents.send("dictation-hotkey-stop", payload);
+  if (discard && dictationSuspendedForGame) {
+    stopLocalModelsIfIdle();
+  }
   return true;
 }
 function logRealtimeTiming(event: string, details: Record<string, unknown> = {}): void {
@@ -727,6 +739,7 @@ async function refreshGameHotkeySuspension(): Promise<void> {
     unregisterDictationHotkeys();
     dictationSuspendedForGame = true;
     suspendedProcessName = activeWindow.processName;
+    stopLocalModelsIfIdle();
     return;
   }
   dictationSuspendedForGame = false;
@@ -905,7 +918,7 @@ ipcMain.handle("transcription:get-readiness", async (_event, processName?: strin
 });
 ipcMain.handle(
   "transcription:transcribe-wav",
-  (
+  async (
     _event,
     bytes: Uint8Array,
     context?: {
@@ -920,7 +933,15 @@ ipcMain.handle(
         ? lastCursorContext.context
         : null;
     lastCursorContext = null;
-    return transcriptionService.transcribeWav(bytes, { ...context, cursorContext });
+    activeLocalTranscriptions += 1;
+    try {
+      return await transcriptionService.transcribeWav(bytes, { ...context, cursorContext });
+    } finally {
+      activeLocalTranscriptions -= 1;
+      if (dictationSuspendedForGame) {
+        stopLocalModelsIfIdle();
+      }
+    }
   }
 );
 ipcMain.handle(
@@ -1085,6 +1106,9 @@ ipcMain.handle("dictation:set-hotkey-recording", (_event, recording: boolean) =>
     recording,
     ocrContext: recording ? dictationHotkeyState.ocrContext : null
   };
+  if (!recording && dictationSuspendedForGame) {
+    stopLocalModelsIfIdle();
+  }
   return dictationHotkeyState;
 });
 ipcMain.handle("hotkeys:status", () => getHotkeyStatus());
@@ -1121,20 +1145,7 @@ ipcMain.handle(
   (
     _event,
     processName: string,
-    patch: Pick<
-      AppProfile,
-      | "insertionMode"
-      | "writingStyle"
-      | "recordingCoordinationMode"
-      | "recordingStartHotkey"
-      | "recordingStopHotkey"
-      | "postTranscriptionHotkey"
-      | "whisperLanguage"
-      | "dictationModeId"
-      | "cloudPromptPackOcrEnabled"
-      | "forbidCloudDictation"
-      | "dictationHotkeySuspension"
-    >
+    patch: AppProfileEditableFields
   ) => updateAppProfilesAndRefreshSuspension(() => settingsStore.updateAppProfile(processName, patch))
 );
 ipcMain.handle("app-profiles:remove", (_event, processName: string) =>
@@ -1152,8 +1163,9 @@ ipcMain.handle("windows-helper:capture-screenshot", (_event, mode: "screen" | "a
 ipcMain.handle("windows-helper:start-recording", (_event, options: NativeRecordingOptions) =>
   {
     // Load the speech and cleanup models while the user speaks; both unload after idle time.
-    void transcriptionService.prewarm(dictationHotkeyState.recording ? dictationHotkeyState.target?.processName ?? null : null);
-    void llmCleanupService.prewarm();
+    const targetProcessName = dictationHotkeyState.recording ? dictationHotkeyState.target?.processName ?? null : null;
+    void transcriptionService.prewarm(targetProcessName);
+    void llmCleanupService.prewarm(targetProcessName);
     resetPendingRealtimePcm16Audio();
     resetRecordingRealtimePcm16Counters();
     return windowsHelperService.startRecording(options, (level, pcm16Chunk) => {
@@ -1205,8 +1217,6 @@ void app.whenReady().then(async () => {
   Menu.setApplicationMenu(null);
   void settingsStore.get().then((settings) => {
     applyStartupSettings(settings);
-    void llmCleanupService.applySettings();
-    void transcriptionService.prewarm(null);
     startAutomaticUpdateChecks(settings);
     void checkForUpdates({ revealWindowOnAvailable: true });
   });

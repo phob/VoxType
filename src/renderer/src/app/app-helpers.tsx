@@ -5,6 +5,7 @@ import { type DictionaryEntry } from "../../../shared/dictionary";
 import { type HardwareAccelerationReport } from "../../../shared/hardware";
 import { type OpenAiCredentialStatus } from "../../../shared/openai-credentials";
 import { type NativeInputDevice, type ActiveWindowInfo, type RecordingOverlayState } from "../../../shared/windows-helper";
+import { type ProfileCleanupLevel } from "../../../shared/llm-cleanup";
 import { type AppProfile, type AppSettings, type InsertionMode, type ProfileWhisperLanguage } from "../../../shared/settings";
 
 export type HotkeyCaptureTarget =
@@ -671,6 +672,22 @@ export function writingStyleLabel(style: AppProfile["writingStyle"]): string {
   }
 
   return "default style";
+}
+
+export function profileCleanupLevelLabel(level: ProfileCleanupLevel): string {
+  if (level === "light") {
+    return "Light";
+  }
+
+  if (level === "rewrite") {
+    return "Rewrite";
+  }
+
+  if (level === "restructure") {
+    return "Restructure";
+  }
+
+  return "Inherit";
 }
 
 export function profileWhisperLanguageLabel(language: ProfileWhisperLanguage): string {

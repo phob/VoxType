@@ -19,6 +19,7 @@ import { type SherpaModel } from "../shared/sherpa-models";
 import { type SherpaRuntime } from "../shared/sherpa-runtimes";
 import {
   type AppProfile,
+  type AppProfileEditableFields,
   type AppSettings,
   type InsertionMode,
   type SettingsPatch
@@ -261,20 +262,7 @@ const voxtype = {
       invoke<AppProfile | null>("app-profiles:ensure", windowInfo),
     update: (
       processName: string,
-      patch: Pick<
-        AppProfile,
-        | "insertionMode"
-        | "writingStyle"
-        | "recordingCoordinationMode"
-        | "recordingStartHotkey"
-        | "recordingStopHotkey"
-        | "postTranscriptionHotkey"
-        | "whisperLanguage"
-        | "dictationModeId"
-        | "forbidCloudDictation"
-        | "cloudPromptPackOcrEnabled"
-        | "dictationHotkeySuspension"
-      >
+      patch: AppProfileEditableFields
     ) => invoke<AppSettings>("app-profiles:update", processName, patch),
     remove: (processName: string) =>
       invoke<AppSettings>("app-profiles:remove", processName)

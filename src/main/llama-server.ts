@@ -34,10 +34,13 @@ export class LlamaServer {
     return this.process.error;
   }
 
+  matchesConfig(config: LlamaServerConfig): boolean {
+    return this.process.activeKey === llamaConfigKey(config);
+  }
+
   /** Starts the server for `config` (restarting it if the config changed) and waits until it is ready. */
   async ensure(config: LlamaServerConfig): Promise<void> {
-    const key = JSON.stringify([config.executable, config.modelPath, config.backend, config.extraArgs ?? []]);
-    this.baseUrl = await this.process.ensure(key, () => ({
+    this.baseUrl = await this.process.ensure(llamaConfigKey(config), () => ({
       name: "llama-server",
       executable: config.executable,
       args: (port) => [
@@ -85,6 +88,10 @@ export class LlamaServer {
   stop(): void {
     this.process.stop();
   }
+}
+
+function llamaConfigKey(config: LlamaServerConfig): string {
+  return JSON.stringify([config.executable, config.modelPath, config.backend, config.extraArgs ?? []]);
 }
 
 function parseChatCompletion(body: unknown): ChatCompletion {

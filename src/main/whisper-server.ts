@@ -27,8 +27,12 @@ export class WhisperServer {
     return this.process.state;
   }
 
+  matchesConfig(config: WhisperServerConfig): boolean {
+    return this.process.activeKey === whisperConfigKey(config);
+  }
+
   async ensure(config: WhisperServerConfig): Promise<void> {
-    this.baseUrl = await this.process.ensure(JSON.stringify([config.executable, config.modelPath]), () => ({
+    this.baseUrl = await this.process.ensure(whisperConfigKey(config), () => ({
       name: "whisper-server",
       executable: config.executable,
       args: (port) => [
@@ -90,6 +94,10 @@ export class WhisperServer {
 
     return parseVerboseJson(await response.json());
   }
+}
+
+function whisperConfigKey(config: WhisperServerConfig): string {
+  return JSON.stringify([config.executable, config.modelPath]);
 }
 
 function parseVerboseJson(body: unknown): WhisperChunkOutput {
