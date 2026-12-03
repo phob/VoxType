@@ -15,6 +15,5 @@ Group bullets under optional `### Added`, `### Fixed`, `### Improved`, `### Chan
 
 ## Checks
 
-- [ ] Build/typecheck passes locally or in CI.
-- [ ] Planning docs updated if product direction changed.
+- [ ] `bun run verify` passes locally or in CI.
 - [ ] PR title and labels are suitable for generated release notes, or `skip-changelog` is applied.

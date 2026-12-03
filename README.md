@@ -62,13 +62,10 @@ bun run build
 Useful scripts:
 
 - `bun run dev`: start the Electron development app.
+- `bun run verify`: lint, check packaging and repo invariants, typecheck, and build.
 - `bun run build`: typecheck and build the Electron app.
 - `bun run build:native:release`: build the Rust Windows helper.
 - `bun run release:win`: build the native helper and Windows installer.
-
-## Project Notes
-
-The living product and architecture notes are in [planning/](planning/README.md).
 
 ## License
 

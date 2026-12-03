@@ -1,5 +1,5 @@
-import { readdir, readFile } from "node:fs/promises";
-import { join, relative, resolve } from "node:path";
+import { access, readdir, readFile } from "node:fs/promises";
+import { dirname, join, relative, resolve } from "node:path";
 import process from "node:process";
 import { localModelIdleStopMs } from "../src/main/local-server-process";
 import { dictationModes, isCloudDictationMode, openAiRealtimeAudioConfig } from "../src/shared/asr";
@@ -191,6 +191,56 @@ async function verifySourceAndUiBoundaries(): Promise<void> {
       ]) {
         check(!content.includes(forbidden), `${rel}: release UI must not expose debug/record symbol "${forbidden}".`);
       }
+
+      check(
+        !/<(?:div|ul|ol)[^>]*\b(?:className=["'][^"']*-list[^"']*["']|role=["']list["'])[^>]*\baria-live=/i.test(content) &&
+          !/<(?:div|ul|ol)[^>]*\baria-live=[^>]*\b(?:className=["'][^"']*-list[^"']*["']|role=["']list["'])/i.test(content),
+        `${rel}: do not put aria-live on whole list containers; announce status changes via a dedicated role="status" element.`
+      );
+    }
+  }
+
+  const e2eScripts = await listFiles(join(rootDir, "scripts"), ".ts");
+  for (const file of e2eScripts) {
+    const rel = relative(rootDir, file).replace(/\\/g, "/");
+    if (!rel.startsWith("scripts/e2e-")) {
+      continue;
+    }
+    const content = await readFile(file, "utf8");
+    check(
+      !/\bprocess\.exit\(\s*0\s*\)/.test(content),
+      `${rel}: avoid process.exit(0) in E2E scripts; let cleanup/finally blocks finish naturally.`
+    );
+  }
+}
+
+async function verifyMarkdownLinks(): Promise<void> {
+  const markdownFiles = [
+    join(rootDir, "README.md"),
+    join(rootDir, "AGENTS.md"),
+    join(rootDir, ".github/PULL_REQUEST_TEMPLATE.md")
+  ];
+
+  for (const file of markdownFiles) {
+    const rel = relative(rootDir, file).replace(/\\/g, "/");
+    const content = await readFile(file, "utf8");
+    for (const match of content.matchAll(/\[[^\]]+\]\(([^)]+)\)/g)) {
+      const rawTarget = match[1]?.trim() ?? "";
+      if (!rawTarget || /^(?:https?:|mailto:|#)/i.test(rawTarget)) {
+        continue;
+      }
+      const targetPath = rawTarget.split("#")[0] ?? "";
+      if (!targetPath) {
+        continue;
+      }
+      const resolved = resolve(dirname(file), targetPath);
+      let exists = true;
+      try {
+        await access(resolved);
+      } catch {
+        exists = false;
+      }
+      check(exists, `${rel}: broken relative markdown link "${rawTarget}".`);
     }
   }
 }
@@ -245,6 +295,7 @@ await verifyPrTemplateContract();
 verifyLocalFirstAndPrivacyDefaults();
 verifyAsrAndCloudContracts();
 await verifySourceAndUiBoundaries();
+await verifyMarkdownLinks();
 await verifyDesignSystemCss();
 
 if (failures.length > 0) {
