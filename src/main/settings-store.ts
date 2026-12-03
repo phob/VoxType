@@ -7,10 +7,10 @@ import {
   type AppSettings,
   type SettingsPatch,
   createAppProfile,
+  createDefaultSettings,
   findAppProfile,
   sanitizeSettings
 } from "../shared/settings";
-import { defaultCloudCleanupModelIds } from "../shared/llm-cleanup";
 import { type ActiveWindowInfo } from "../shared/windows-helper";
 
 export class SettingsStore {
@@ -22,58 +22,7 @@ export class SettingsStore {
     const userDataPath = app.getPath("userData");
 
     this.settingsPath = join(userDataPath, "settings.json");
-    this.defaults = {
-      modelDirectory: join(userDataPath, "models"),
-      activeModelId: "small",
-      dictationModeId: "local.balanced",
-      localCustomModelId: "small",
-      whisperExecutablePath: "",
-      whisperRuntimeBackend: "auto",
-      whisperLanguage: "auto",
-      whisperPromptOverride: "",
-      sherpaRuntimeBackend: "cpu",
-      parakeetHotwordsEnabled: false,
-      parakeetHotwordsScore: 1.5,
-      llmCleanupEnabled: false,
-      llmCleanupModelId: "auto",
-      llmCleanupBackend: "auto",
-      llmCleanupProvider: "local",
-      llmCleanupLevel: "light",
-      llmCleanupCustomPrompts: { light: "", rewrite: "", restructure: "" },
-      llmCleanupOpenAiModelId: defaultCloudCleanupModelIds.openai,
-      llmCleanupAnthropicModelId: defaultCloudCleanupModelIds.anthropic,
-      cloudDictationConsentAccepted: false,
-      cloudDictationConsentAcceptedAt: null,
-      cloudPromptPackOcrEnabled: false,
-      cloudSessionWarnMs: 5 * 60 * 1000,
-      cloudSessionMaxMs: 10 * 60 * 1000,
-      cloudFileAudioHistoryEnabled: false,
-      realtimeLatencyPreset: "balanced",
-      realtimeVadThresholdOverride: null,
-      showWindowHotkey: "CommandOrControl+Shift+Space",
-      dictationToggleHotkey: "CommandOrControl+Alt+Space",
-      dictationHoldHotkey: "CommandOrControl+Alt+Space",
-      insertionMode: "clipboard",
-      recordingInputDeviceId: "default",
-      recorderCaptureMode: "sharedCapture",
-      ocrTermMode: "balanced",
-      recordingCoordinationMode: "none",
-      recordingStartHotkey: "",
-      recordingStopHotkey: "",
-      automaticUpdateChecksEnabled: true,
-      offlineMode: false,
-      startMinimized: false,
-      startWithWindows: false,
-      debugViewEnabled: false,
-      suspendDictationHotkeysInGames: false,
-      autoMuteSystemAudio: false,
-      restoreClipboard: true,
-      vadEnabled: true,
-      remoteClipboardPasteDelayMs: 450,
-      remoteTypingDelayMs: 25,
-      remoteTypingChunkSize: 24,
-      appProfiles: []
-    };
+    this.defaults = createDefaultSettings(join(userDataPath, "models"));
   }
 
   async get(): Promise<AppSettings> {

@@ -8,7 +8,7 @@
   "type": "module",
   "scripts": {
     "dev": "electron-vite dev",
-    "lint": "oxlint electron.vite.config.ts src --max-warnings=0",
+    "lint": "oxlint electron.vite.config.ts src scripts/verify-invariants.ts scripts/verify-pr-body.ts --max-warnings=0",
     "build": "bun run typecheck && electron-vite build",
     "build:native:release": "cargo build --manifest-path native/windows-helper/Cargo.toml --release",
     "e2e:native-recording": "node scripts/e2e-native-recording.mjs",
@@ -26,6 +26,8 @@
     "changelog:detailed": "node scripts/generate-detailed-release-notes.mjs",
     "preview": "electron-vite preview",
     "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit",
+    "verify": "bun run lint && bun run verify:packaging && bun run verify:invariants && bun run build",
+    "verify:invariants": "bun scripts/verify-invariants.ts",
     "verify:packaging": "node scripts/verify-packaging-config.mjs"
   },
   "build": {

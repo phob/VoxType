@@ -19,6 +19,7 @@ export const whisperRuntimePreferences = ["auto", "cpu", "cuda", "vulkan"] as co
 export const dictationHotkeySuspensions = ["auto", "always", "never"] as const;
 import { isDictationModeId, type DictationModeId } from "./asr";
 import {
+  defaultCloudCleanupModelIds,
   isCleanupLevel,
   isCloudCleanupModelId,
   isLlmCleanupBackendPreference,
@@ -171,6 +172,61 @@ export interface AppSettings {
 }
 
 export type SettingsPatch = Partial<AppSettings>;
+
+export function createDefaultSettings(modelDirectory: string): AppSettings {
+  return {
+    modelDirectory,
+    activeModelId: "small",
+    dictationModeId: "local.balanced",
+    localCustomModelId: "small",
+    whisperExecutablePath: "",
+    whisperRuntimeBackend: "auto",
+    whisperLanguage: "auto",
+    whisperPromptOverride: "",
+    sherpaRuntimeBackend: "cpu",
+    parakeetHotwordsEnabled: false,
+    parakeetHotwordsScore: 1.5,
+    llmCleanupEnabled: false,
+    llmCleanupModelId: "auto",
+    llmCleanupBackend: "auto",
+    llmCleanupProvider: "local",
+    llmCleanupLevel: "light",
+    llmCleanupCustomPrompts: { light: "", rewrite: "", restructure: "" },
+    llmCleanupOpenAiModelId: defaultCloudCleanupModelIds.openai,
+    llmCleanupAnthropicModelId: defaultCloudCleanupModelIds.anthropic,
+    cloudDictationConsentAccepted: false,
+    cloudDictationConsentAcceptedAt: null,
+    cloudPromptPackOcrEnabled: false,
+    cloudSessionWarnMs: 5 * 60 * 1000,
+    cloudSessionMaxMs: 10 * 60 * 1000,
+    cloudFileAudioHistoryEnabled: false,
+    realtimeLatencyPreset: "balanced",
+    realtimeVadThresholdOverride: null,
+    showWindowHotkey: "CommandOrControl+Shift+Space",
+    dictationToggleHotkey: "CommandOrControl+Alt+Space",
+    dictationHoldHotkey: "CommandOrControl+Alt+Space",
+    insertionMode: "clipboard",
+    recordingInputDeviceId: "default",
+    recorderCaptureMode: "sharedCapture",
+    ocrTermMode: "balanced",
+    recordingCoordinationMode: "none",
+    recordingStartHotkey: "",
+    recordingStopHotkey: "",
+    automaticUpdateChecksEnabled: true,
+    offlineMode: false,
+    startMinimized: false,
+    startWithWindows: false,
+    debugViewEnabled: false,
+    suspendDictationHotkeysInGames: false,
+    autoMuteSystemAudio: false,
+    restoreClipboard: true,
+    vadEnabled: true,
+    remoteClipboardPasteDelayMs: 450,
+    remoteTypingDelayMs: 25,
+    remoteTypingChunkSize: 24,
+    appProfiles: []
+  };
+}
 
 export function isInsertionMode(value: unknown): value is InsertionMode {
   return typeof value === "string" && insertionModes.includes(value as InsertionMode);

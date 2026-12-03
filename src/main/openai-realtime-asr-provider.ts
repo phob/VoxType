@@ -5,8 +5,7 @@ import {
 } from "../shared/asr";
 import { classifyOpenAiError, formatOpenAiFriendlyError } from "../shared/openai-errors";
 import { OPENAI_REALTIME_WHISPER_MODEL_ID } from "../shared/openai-models";
-import { getProviderLanguageHint } from "../shared/provider-language";
-import { getOpenAiRealtimeTranscriptionDelay } from "../shared/realtime-latency";
+import { buildOpenAiRealtimeSessionUpdate } from "../shared/openai-realtime-session";
 import { TranscriptTurnAccumulator } from "../shared/transcript-turns";
 import { OpenAiCredentialStore } from "./openai-credential-store";
 
@@ -218,7 +217,7 @@ export class OpenAiRealtimeAsrProvider implements StreamingAsrProvider {
           }
         };
         this.sessionReadyWaiters.push(waiter);
-        socket.send(JSON.stringify(buildSessionUpdate(
+        socket.send(JSON.stringify(buildOpenAiRealtimeSessionUpdate(
           language,
           latencyPreset
         )));
@@ -512,31 +511,4 @@ function formatRealtimeOpenAiError(error: {
 
 function encodeBase64(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString("base64");
-}
-
-function buildSessionUpdate(
-  language: StreamingAsrRequest["language"],
-  latencyPreset: StreamingAsrRequest["latencyPreset"]
-): unknown {
-  const languageHint = getProviderLanguageHint("openai", language);
-
-  return {
-    type: "session.update",
-    session: {
-      type: "transcription",
-      audio: {
-        input: {
-          format: {
-            type: "audio/pcm",
-            rate: 24000
-          },
-          transcription: {
-            model: OPENAI_REALTIME_WHISPER_MODEL_ID,
-            language: languageHint.parameterValue ?? undefined,
-            delay: getOpenAiRealtimeTranscriptionDelay(latencyPreset)
-          }
-        }
-      }
-    }
-  };
 }

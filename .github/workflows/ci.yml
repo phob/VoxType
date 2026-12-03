@@ -23,9 +23,24 @@ jobs:
 
       - run: bun install --frozen-lockfile
 
-      - run: bun run verify:packaging
+      - run: bun run verify
 
-      - run: bun run build
+  pr-body:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Validate PR body against release-notes template
+        env:
+          VERIFY_PR_BODY_CLI: "1"
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: bun scripts/verify-pr-body.ts
 
   native-helper:
     # The helper is almost entirely #[cfg(windows)]; a Linux check would only compile stubs.
