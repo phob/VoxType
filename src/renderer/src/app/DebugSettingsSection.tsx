@@ -5,7 +5,7 @@ import { whisperLanguageOptions } from "./app-options";
 import { type ReadyAppViewProps } from "./app-types";
 
 export function DebugSettingsSection(props: ReadyAppViewProps): ReactElement {
-  const { activeDictationMode, activeProviderLabel, activeTab, captureHotkey, capturingHotkey, clearHotkey, state, updateSettings } = props;
+  const { activeDictationMode, activeProviderLabel, activeTab, captureHotkey, capturingHotkey, clearHotkey, isElevated, restartApp, state, toggleRunAsAdministrator, updateSettings } = props;
   return (
     <>
         {activeTab === "settings" ? (
@@ -239,6 +239,14 @@ export function DebugSettingsSection(props: ReadyAppViewProps): ReactElement {
               </label>
               <label className="checkbox-field">
                 <input
+                  checked={state.settings.runAsAdministrator}
+                  type="checkbox"
+                  onChange={(event) => void toggleRunAsAdministrator(event.target.checked)}
+                />
+                runAsAdministrator
+              </label>
+              <label className="checkbox-field">
+                <input
                   checked={state.settings.automaticUpdateChecksEnabled}
                   type="checkbox"
                   onChange={(event) =>
@@ -288,6 +296,13 @@ export function DebugSettingsSection(props: ReadyAppViewProps): ReactElement {
             </div>
             <div className="result-row">
               <code>{activeProviderLabel} · {activeDictationMode.label}</code>
+              <code>elevated={String(isElevated)}</code>
+              <button
+                onClick={() => void restartApp({ asAdministrator: state.settings.runAsAdministrator })}
+                type="button"
+              >
+                {state.settings.runAsAdministrator ? "Restart as administrator" : "Restart"}
+              </button>
               <code>hotkeys</code>
               <span>
                 dictation={state.hotkeys?.dictationToggleHotkey ?? "none"} show=

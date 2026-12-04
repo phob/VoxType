@@ -27,6 +27,8 @@ import {
 import { type TranscriptEntry, type TranscriptionResult } from "../shared/transcripts";
 import { type UpdateStatus } from "../shared/updates";
 import {
+  type AppRestartOptions,
+  type AppRestartResult,
   type DictationOcrContextPayload,
   type DictationHotkeyPayload,
   type DictationHotkeyState,
@@ -63,9 +65,12 @@ const voxtype = {
   getAppInfo: () =>
     invoke<{
       isDeveloperBuild: boolean;
+      isElevated: boolean;
       version: string;
       versionLabel: string;
     }>("app:get-info"),
+  restartApp: (options?: AppRestartOptions) =>
+    invoke<AppRestartResult>("app:restart", options),
   updates: {
     status: () => invoke<UpdateStatus>("app:update-status"),
     check: () => invoke<UpdateStatus>("app:check-for-updates"),

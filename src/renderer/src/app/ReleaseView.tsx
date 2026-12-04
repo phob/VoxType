@@ -28,7 +28,7 @@ import { ReleaseDictionarySection } from "./ReleaseDictionarySection";
 import { type ReadyAppViewProps, type SetupStep } from "./app-types";
 
 export function ReleaseView(props: ReadyAppViewProps): ReactElement {
-  const { activeDictationMode, activeModelLabel, activeProviderLanguageHint, activeRuntimeLabel, appStatus, busyMessage, captureHotkey, capturingHotkey, clearHotkey, cloudModeSelectionReady, confirmingDeleteModelId, copyTranscript, deleteModel, deleteParakeetModel, dictationModeSettingsPatch, downloadModel, downloadParakeetModel, error, exactLocalModelSettingsPatch, handleUpdateButtonClick, insertTranscript, isDeveloperBuild, manualUpdateCooldownSeconds, playingTranscriptId, playTranscriptAudio, readinessDetail, readinessTitle, readyToDictate, realtimeModeSelectionReady, recording, releaseModelFilter, releaseModels, releaseSherpaModels, releaseTab, releaseTooltip, retranscribingTranscriptId, setReleaseModelFilter, setReleaseTab, setReleaseTooltip, setupSteps, state, transcribeSavedTranscript, updateButtonDisabled, updateButtonLabel, updateSettings, updateStatus, version } = props;
+  const { activeDictationMode, activeModelLabel, activeProviderLanguageHint, activeRuntimeLabel, appStatus, busyMessage, captureHotkey, capturingHotkey, clearHotkey, cloudModeSelectionReady, confirmingDeleteModelId, copyTranscript, deleteModel, deleteParakeetModel, dictationModeSettingsPatch, downloadModel, downloadParakeetModel, error, exactLocalModelSettingsPatch, handleUpdateButtonClick, insertTranscript, isDeveloperBuild, isElevated, manualUpdateCooldownSeconds, playingTranscriptId, playTranscriptAudio, readinessDetail, readinessTitle, readyToDictate, realtimeModeSelectionReady, recording, releaseModelFilter, releaseModels, releaseSherpaModels, releaseTab, releaseTooltip, restartApp, retranscribingTranscriptId, setReleaseModelFilter, setReleaseTab, setReleaseTooltip, setupSteps, state, toggleRunAsAdministrator, transcribeSavedTranscript, updateButtonDisabled, updateButtonLabel, updateSettings, updateStatus, version } = props;
   const incompleteSetupSteps = setupSteps.filter((step: SetupStep) => !step.ready);
   const parakeetHotwordsAvailable = state.sherpaModels.some((model) => model.hotwordsAvailable);
   const readinessPanelClassName = [
@@ -272,7 +272,11 @@ export function ReleaseView(props: ReadyAppViewProps): ReactElement {
                 <label className="setting-row">
                   <span>
                     <strong>Start with Windows</strong>
-                    <small>Register VoxType to launch automatically when you sign in.</small>
+                    <small>
+                      {state.settings.runAsAdministrator
+                        ? "Register VoxType to launch automatically as administrator when you sign in."
+                        : "Register VoxType to launch automatically when you sign in."}
+                    </small>
                   </span>
                   <input
                     checked={state.settings.startWithWindows}
@@ -345,6 +349,50 @@ export function ReleaseView(props: ReadyAppViewProps): ReactElement {
                 </div>
               </div>
               <div className="settings-list">
+                <label className="setting-row">
+                  <span>
+                    <strong>Always run as administrator</strong>
+                    <small>
+                      {isElevated
+                        ? state.settings.runAsAdministrator
+                          ? "Currently running as administrator. Always start and restart elevated."
+                          : "Currently running as administrator. Restart to run as a standard user."
+                        : "Always start and restart VoxType as administrator so hotkeys work in elevated apps."}
+                    </small>
+                  </span>
+                  <input
+                    checked={state.settings.runAsAdministrator}
+                    disabled={Boolean(busyMessage)}
+                    type="checkbox"
+                    onChange={(event) => void toggleRunAsAdministrator(event.target.checked)}
+                  />
+                </label>
+                {state.settings.runAsAdministrator !== isElevated ? (
+                  <div className="setting-row">
+                    <span>
+                      <strong>
+                        {state.settings.runAsAdministrator
+                          ? "Restart as administrator"
+                          : "Restart as standard user"}
+                      </strong>
+                      <small>
+                        {state.settings.runAsAdministrator
+                          ? "VoxType is currently running without administrator privileges."
+                          : "Restart VoxType so it runs without administrator privileges."}
+                      </small>
+                    </span>
+                    <button
+                      className="release-secondary-button"
+                      disabled={Boolean(busyMessage)}
+                      onClick={() =>
+                        void restartApp({ asAdministrator: state.settings.runAsAdministrator })
+                      }
+                      type="button"
+                    >
+                      {state.settings.runAsAdministrator ? "Restart as administrator" : "Restart"}
+                    </button>
+                  </div>
+                ) : null}
                 <label className="setting-row">
                   <span>
                     <strong>Offline mode</strong>

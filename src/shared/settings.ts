@@ -160,6 +160,7 @@ export interface AppSettings {
   offlineMode: boolean;
   startMinimized: boolean;
   startWithWindows: boolean;
+  runAsAdministrator: boolean;
   debugViewEnabled: boolean;
   suspendDictationHotkeysInGames: boolean;
   autoMuteSystemAudio: boolean;
@@ -216,6 +217,7 @@ export function createDefaultSettings(modelDirectory: string): AppSettings {
     offlineMode: false,
     startMinimized: false,
     startWithWindows: false,
+    runAsAdministrator: false,
     debugViewEnabled: false,
     suspendDictationHotkeysInGames: false,
     autoMuteSystemAudio: false,
@@ -427,6 +429,10 @@ export function sanitizeSettings(
       typeof input.startWithWindows === "boolean"
         ? input.startWithWindows
         : defaults.startWithWindows,
+    runAsAdministrator:
+      typeof input.runAsAdministrator === "boolean"
+        ? input.runAsAdministrator
+        : defaults.runAsAdministrator,
     debugViewEnabled: getDebugViewEnabled(input, defaults),
     realtimeVadThresholdOverride:
       sanitizeRealtimeVadThresholdOverride(input.realtimeVadThresholdOverride),

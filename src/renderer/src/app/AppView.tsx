@@ -42,6 +42,7 @@ export function ConnectedAppView(): ReactElement {
   const profileDeleteTimerRef = useRef<number | null>(null);
   const [version, setVersion] = useState("0.1.0");
   const [isDeveloperBuild, setIsDeveloperBuild] = useState(true);
+  const [isElevated, setIsElevated] = useState(false);
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null);
   const [manualUpdateCooldownSeconds, setManualUpdateCooldownSeconds] = useState(0);
   const [state, setState] = useState<AppState>({
@@ -131,6 +132,7 @@ export function ConnectedAppView(): ReactElement {
     insertionTarget,
     insertionTestText,
     isDeveloperBuild,
+    isElevated,
     latestOcrContext,
     latestOcrResult,
     latestScreenshot,
@@ -166,6 +168,7 @@ export function ConnectedAppView(): ReactElement {
     setInsertionTarget,
     setInsertionTestResult,
     setIsDeveloperBuild,
+    setIsElevated,
     setLastRecordingResult,
     setLatestOcrContext,
     setLatestOcrResult,

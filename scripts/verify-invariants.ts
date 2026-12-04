@@ -76,6 +76,7 @@ function verifyLocalFirstAndPrivacyDefaults(): void {
   check(defaults.sherpaRuntimeBackend === "cpu", 'Parakeet backend must default to "cpu".');
   check(!defaults.parakeetHotwordsEnabled, "Experimental Parakeet hotwords must default to false.");
   check(!defaults.llmCleanupEnabled, "Local AI cleanup must be opt-in (default false).");
+  check(!defaults.runAsAdministrator, "Always run as administrator must be opt-in (default false).");
   check(defaults.llmCleanupProvider === "local", 'AI cleanup provider must default to "local".');
   check(defaults.whisperLanguage === "auto", 'Default Whisper language must be "auto".');
   check(defaults.cloudSessionWarnMs === 5 * 60_000, "Cloud session warning default must be 5 minutes.");

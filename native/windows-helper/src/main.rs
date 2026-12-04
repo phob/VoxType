@@ -34,8 +34,11 @@ fn main() {
         "paste-text" => paste_text_from_stdin(),
         "type-text" => type_text_from_stdin(),
         "message-text" => message_text_from_stdin(),
+        "is-elevated" => is_elevated_json(),
+        "launch-elevated" => launch_elevated_from_args(),
+        "launch-unelevated" => launch_unelevated_from_args(),
         "help" | "--help" | "-h" => {
-            println!("Usage: voxtype-windows-helper active-window | watch-foreground | focused-text [max-before] [max-after] | focus-window <hwnd> | set-system-mute <true|false> | send-hotkey <accelerator> | wait-hotkey-release <accelerator> | modifier-hotkeys [--include-injected] <accelerator>... | capture-screenshot <output.png> [--active-window | --hwnd <hwnd>] | ocr-image <input.png> | message-targets [hwnd] | mute-capture-session <process-id> [process-name] | restore-capture-session | input-devices | record-wav <output.wav> [--capture-mode shared|exclusive-preferred|exclusive-required] [--input-device <name>] [--emit-realtime-pcm16] [--vad-model <silero.onnx>] | record-wav-session [--capture-mode shared] [--input-device <name>] [--emit-realtime-pcm16] [--vad-model <silero.onnx>] | process-wav <input.wav> <output.wav> [--vad-model <silero.onnx>] | paste-text | type-text [delay-ms] | message-text [focused-control|character-messages] [hwnd]");
+            println!("Usage: voxtype-windows-helper active-window | watch-foreground | focused-text [max-before] [max-after] | focus-window <hwnd> | set-system-mute <true|false> | send-hotkey <accelerator> | wait-hotkey-release <accelerator> | modifier-hotkeys [--include-injected] <accelerator>... | capture-screenshot <output.png> [--active-window | --hwnd <hwnd>] | ocr-image <input.png> | message-targets [hwnd] | mute-capture-session <process-id> [process-name] | restore-capture-session | input-devices | record-wav <output.wav> [--capture-mode shared|exclusive-preferred|exclusive-required] [--input-device <name>] [--emit-realtime-pcm16] [--vad-model <silero.onnx>] | record-wav-session [--capture-mode shared] [--input-device <name>] [--emit-realtime-pcm16] [--vad-model <silero.onnx>] | process-wav <input.wav> <output.wav> [--vad-model <silero.onnx>] | paste-text | type-text [delay-ms] | message-text [focused-control|character-messages] [hwnd] | is-elevated | launch-elevated <exe-path> [--cwd <dir>] [-- <args...>] | launch-unelevated <exe-path> [--cwd <dir>] [-- <args...>]");
             Ok(())
         }
         _ => Err(format!("Unknown command: {command}")),
@@ -460,4 +463,80 @@ fn modifier_hotkeys_from_args() -> Result<(), String> {
 #[cfg(not(windows))]
 fn modifier_hotkeys_from_args() -> Result<(), String> {
     Err("modifier-hotkeys is only supported on Windows.".to_string())
+}
+
+#[cfg(windows)]
+fn is_elevated_json() -> Result<(), String> {
+    let elevated = windows_impl::is_elevated()?;
+    println!("{}", serde_json::json!({ "elevated": elevated }));
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn is_elevated_json() -> Result<(), String> {
+    Err("is-elevated is only supported on Windows.".to_string())
+}
+
+#[cfg(windows)]
+fn parse_launch_args(command: &str) -> Result<(String, Option<String>, Vec<String>), String> {
+    let raw = env::args().skip(2).collect::<Vec<_>>();
+    let exe_path = raw
+        .first()
+        .cloned()
+        .ok_or_else(|| format!("{command} requires an executable path."))?;
+    let mut cwd = None;
+    let mut forwarded = Vec::new();
+    let mut index = 1;
+
+    while index < raw.len() {
+        match raw[index].as_str() {
+            "--cwd" => {
+                index += 1;
+                cwd = Some(
+                    raw.get(index)
+                        .cloned()
+                        .ok_or_else(|| "--cwd requires a directory path.".to_string())?,
+                );
+            }
+            "--" => {
+                forwarded.extend(raw.iter().skip(index + 1).cloned());
+                break;
+            }
+            other => {
+                forwarded.push(other.to_string());
+            }
+        }
+        index += 1;
+    }
+
+    Ok((exe_path, cwd, forwarded))
+}
+
+#[cfg(windows)]
+fn launch_elevated_from_args() -> Result<(), String> {
+    let (exe_path, cwd, forwarded) = parse_launch_args("launch-elevated")?;
+    let result = windows_impl::launch_elevated(&exe_path, cwd.as_deref(), &forwarded)?;
+    println!(
+        "{}",
+        serde_json::to_string(&result).map_err(|error| error.to_string())?
+    );
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn launch_elevated_from_args() -> Result<(), String> {
+    Err("launch-elevated is only supported on Windows.".to_string())
+}
+
+#[cfg(windows)]
+fn launch_unelevated_from_args() -> Result<(), String> {
+    let (exe_path, cwd, forwarded) = parse_launch_args("launch-unelevated")?;
+    windows_impl::launch_unelevated(&exe_path, cwd.as_deref(), &forwarded)?;
+    println!("{}", serde_json::json!({ "launched": true }));
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn launch_unelevated_from_args() -> Result<(), String> {
+    Err("launch-unelevated is only supported on Windows.".to_string())
 }

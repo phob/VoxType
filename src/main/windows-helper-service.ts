@@ -9,6 +9,7 @@ import { type ModifierHotkeyEvent } from "../shared/hotkeys";
 import {
   type ActiveWindowInfo,
   type CaptureSessionMuteState,
+  type ElevatedLaunchResult,
   type NativeRecordingLevel,
   type NativeRecordingOptions,
   type NativeRecordingDiagnostics,
@@ -477,6 +478,97 @@ export class WindowsHelperService {
     }
 
     return parsed;
+  }
+
+  async isElevated(): Promise<boolean | null> {
+    const helperPath = await this.resolveHelperPath();
+
+    if (!helperPath) {
+      return null;
+    }
+
+    const { stdout } = await execFileAsync(helperPath, ["is-elevated"], {
+      windowsHide: true
+    });
+    const parsed: unknown = JSON.parse(stdout);
+
+    if (
+      typeof parsed !== "object" ||
+      parsed === null ||
+      !("elevated" in parsed) ||
+      typeof parsed.elevated !== "boolean"
+    ) {
+      throw new Error("Windows helper returned an unexpected is-elevated payload.");
+    }
+
+    return parsed.elevated;
+  }
+
+  async launchElevated(
+    exePath: string,
+    args: string[],
+    cwd?: string
+  ): Promise<ElevatedLaunchResult | null> {
+    const helperPath = await this.resolveHelperPath();
+
+    if (!helperPath) {
+      return null;
+    }
+
+    const helperArgs = ["launch-elevated", exePath];
+    if (cwd) {
+      helperArgs.push("--cwd", cwd);
+    }
+    if (args.length > 0) {
+      helperArgs.push("--", ...args);
+    }
+
+    const { stdout } = await execFileAsync(helperPath, helperArgs, {
+      windowsHide: true
+    }).catch((error: unknown) => {
+      throw helperCommandError(error);
+    });
+    const parsed: unknown = JSON.parse(stdout);
+
+    if (
+      typeof parsed !== "object" ||
+      parsed === null ||
+      !("launched" in parsed) ||
+      typeof parsed.launched !== "boolean" ||
+      !("cancelled" in parsed) ||
+      typeof parsed.cancelled !== "boolean"
+    ) {
+      throw new Error("Windows helper returned an unexpected launch-elevated payload.");
+    }
+
+    return {
+      launched: parsed.launched,
+      cancelled: parsed.cancelled
+    };
+  }
+
+  async launchUnelevated(exePath: string, args: string[], cwd?: string): Promise<boolean> {
+    const helperPath = await this.resolveHelperPath();
+
+    if (!helperPath) {
+      return false;
+    }
+
+    const helperArgs = ["launch-unelevated", exePath];
+    if (cwd) {
+      helperArgs.push("--cwd", cwd);
+    }
+    if (args.length > 0) {
+      helperArgs.push("--", ...args);
+    }
+
+    await execFileAsync(helperPath, helperArgs, {
+      windowsHide: true
+    }).catch((error: unknown) => {
+      throw helperCommandError(error);
+    });
+
+    return true;
   }
 
   async startRecording(

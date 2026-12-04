@@ -157,3 +157,18 @@ export interface DictationHotkeyState {
   target: ActiveWindowInfo | null;
   ocrContext: OcrPromptContext | null;
 }
+
+export interface ElevatedLaunchResult {
+  launched: boolean;
+  cancelled: boolean;
+}
+
+export interface AppRestartOptions {
+  asAdministrator?: boolean;
+}
+
+export interface AppRestartResult {
+  restarted: boolean;
+  cancelled: boolean;
+  error: string | null;
+}

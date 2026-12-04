@@ -17,6 +17,7 @@ import { type TranscriptEntry } from "../../../shared/transcripts";
 import { type UpdateStatus } from "../../../shared/updates";
 import {
   type ActiveWindowInfo,
+  type AppRestartOptions,
   type DictationHotkeyPayload,
   type RecordingOverlayState,
   type ScreenshotCaptureMode,
@@ -80,6 +81,8 @@ export interface SettingsActions {
   exactLocalModelSettingsPatch: (modelId: string) => Partial<AppSettings>;
   dictationModeSettingsPatch: (modeId: DictationModeId) => Partial<AppSettings>;
   updateSettings: (patch: Partial<AppSettings>) => Promise<void>;
+  toggleRunAsAdministrator: (enabled: boolean) => Promise<void>;
+  restartApp: (options?: AppRestartOptions) => Promise<void>;
   saveOpenAiApiKey: () => Promise<void>;
   clearOpenAiApiKey: () => Promise<void>;
   previewCloudPromptPack: () => Promise<void>;
@@ -176,6 +179,7 @@ export interface BaseActionContext extends AppDerivedState {
   insertionTarget: ActiveWindowInfo | null;
   insertionTestText: string;
   isDeveloperBuild: boolean;
+  isElevated: boolean;
   latestOcrContext: OcrPromptContext | null;
   latestOcrResult: OcrResult | null;
   latestScreenshot: ScreenshotCaptureResult | null;
@@ -211,6 +215,7 @@ export interface BaseActionContext extends AppDerivedState {
   setInsertionTarget: Dispatch<SetStateAction<ActiveWindowInfo | null>>;
   setInsertionTestResult: Dispatch<SetStateAction<string | null>>;
   setIsDeveloperBuild: Dispatch<SetStateAction<boolean>>;
+  setIsElevated: Dispatch<SetStateAction<boolean>>;
   setLastRecordingResult: Dispatch<SetStateAction<PcmRecordingResult | null>>;
   setLatestOcrContext: Dispatch<SetStateAction<OcrPromptContext | null>>;
   setLatestOcrResult: Dispatch<SetStateAction<OcrResult | null>>;

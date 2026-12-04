@@ -3,6 +3,7 @@ import { getCloudSessionLimitState } from "../../../shared/cloud-session-limits"
 import { dictationModes, isCloudDictationMode, type DictationModeId } from "../../../shared/asr";
 import { resolveCloudPromptPackOcrPolicy } from "../../../shared/cloud-prompt-pack-settings";
 import { type AppProfile, type AppSettings } from "../../../shared/settings";
+import { type AppRestartOptions } from "../../../shared/windows-helper";
 import {
   formatError,
   formatElapsedCloudSession,
@@ -16,7 +17,7 @@ import { type BaseActionContext, type SettingsActions } from "./app-types";
 const manualUpdateCheckCooldownSeconds = 30;
 
 export function useSettingsActions(ctx: BaseActionContext): SettingsActions {
-  const { activeModeIsCloud, cloudSessionLimitTimerRef, cloudSessionWarnedRef, confirmingDeleteModelId, hotkeyOcrContextRef, hotkeyTargetRef, latestOcrContext, manualUpdateCooldownSeconds, modelDeleteTimerRef, openAiApiKeyDraft, recorderRef, recording, recordingActionsRef, state, updateStatus, setBusyMessage, setCapturingHotkey, setConfirmingDeleteModelId, setError, setInsertionTestResult, setIsDeveloperBuild, setManualUpdateCooldownSeconds, setOpenAiApiKeyDraft, setRecording, setState, setUpdateStatus, setVersion } = ctx;
+  const { activeModeIsCloud, cloudSessionLimitTimerRef, cloudSessionWarnedRef, confirmingDeleteModelId, hotkeyOcrContextRef, hotkeyTargetRef, isElevated, latestOcrContext, manualUpdateCooldownSeconds, modelDeleteTimerRef, openAiApiKeyDraft, recorderRef, recording, recordingActionsRef, state, updateStatus, setBusyMessage, setCapturingHotkey, setConfirmingDeleteModelId, setError, setInsertionTestResult, setIsDeveloperBuild, setIsElevated, setManualUpdateCooldownSeconds, setOpenAiApiKeyDraft, setRecording, setState, setUpdateStatus, setVersion } = ctx;
 
   async function refresh(): Promise<void> {
     const [
@@ -56,6 +57,7 @@ export function useSettingsActions(ctx: BaseActionContext): SettingsActions {
 
     setVersion(appInfo.versionLabel);
     setIsDeveloperBuild(appInfo.isDeveloperBuild);
+    setIsElevated(appInfo.isElevated);
     setUpdateStatus(updates);
     setState({
       settings,
@@ -123,6 +125,46 @@ export function useSettingsActions(ctx: BaseActionContext): SettingsActions {
       sherpaModels,
       sherpaRuntimes
     }));
+  }
+
+  async function restartApp(options?: AppRestartOptions): Promise<void> {
+    setError(null);
+    const asAdministrator = options?.asAdministrator ?? Boolean(state.settings?.runAsAdministrator);
+    setBusyMessage(asAdministrator ? "Restarting as administrator..." : "Restarting VoxType...");
+
+    try {
+      const result = await window.voxtype.restartApp({ asAdministrator });
+      if (!result.restarted && result.error) {
+        setError(result.error);
+      }
+    } catch (restartError) {
+      setError(formatError(restartError));
+    } finally {
+      setBusyMessage(null);
+    }
+  }
+
+  async function toggleRunAsAdministrator(enabled: boolean): Promise<void> {
+    setError(null);
+    await updateSettings({ runAsAdministrator: enabled });
+
+    if (!enabled || isElevated) {
+      return;
+    }
+
+    setBusyMessage("Restarting as administrator...");
+    try {
+      const result = await window.voxtype.restartApp({ asAdministrator: true });
+      if (!result.restarted) {
+        await updateSettings({ runAsAdministrator: false });
+        setError(result.error ?? "Administrator permission was cancelled.");
+      }
+    } catch (restartError) {
+      await updateSettings({ runAsAdministrator: false });
+      setError(formatError(restartError));
+    } finally {
+      setBusyMessage(null);
+    }
   }
 
   async function saveOpenAiApiKey(): Promise<void> {
@@ -459,7 +501,7 @@ export function useSettingsActions(ctx: BaseActionContext): SettingsActions {
 
 
   return {
-refresh, exactLocalModelSettingsPatch, dictationModeSettingsPatch, updateSettings, saveOpenAiApiKey, clearOpenAiApiKey, previewCloudPromptPack, testOpenAiConnection, clearCloudSessionLimitTimer, startCloudSessionLimitTimer, terminateActiveCloudDictationForOfflineMode, captureHotkey, clearHotkey, findDuplicateHotkey, checkForUpdates, installUpdate, handleUpdateButtonClick, installRuntime, downloadModel, deleteModel, downloadParakeetModel, deleteParakeetModel
+refresh, exactLocalModelSettingsPatch, dictationModeSettingsPatch, updateSettings, toggleRunAsAdministrator, restartApp, saveOpenAiApiKey, clearOpenAiApiKey, previewCloudPromptPack, testOpenAiConnection, clearCloudSessionLimitTimer, startCloudSessionLimitTimer, terminateActiveCloudDictationForOfflineMode, captureHotkey, clearHotkey, findDuplicateHotkey, checkForUpdates, installUpdate, handleUpdateButtonClick, installRuntime, downloadModel, deleteModel, downloadParakeetModel, deleteParakeetModel
  };
 }
 

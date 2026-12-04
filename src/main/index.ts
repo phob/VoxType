@@ -10,8 +10,16 @@ import { type SpeechSegment } from "../shared/speech-segments";
 import { type AppProfile, type AppProfileEditableFields, type AppSettings, type InsertionMode, type SettingsPatch, findAppProfile, shouldSuspendDictationHotkeys } from "../shared/settings";
 import { type CursorContext } from "../shared/cursor-context";
 import { type HotkeyStatus, isModifierOnlyAccelerator } from "../shared/hotkeys";
-import { type ActiveWindowInfo, type DictationHotkeyState, type NativeRecordingOptions, type RecordingOverlayState } from "../shared/windows-helper";
+import {
+  type ActiveWindowInfo,
+  type AppRestartOptions,
+  type AppRestartResult,
+  type DictationHotkeyState,
+  type NativeRecordingOptions,
+  type RecordingOverlayState
+} from "../shared/windows-helper";
 import { DictionaryStore } from "./dictionary-store";
+import { ElevationService } from "./elevation-service";
 import { HardwareService } from "./hardware-service";
 import { HistoryStore } from "./history-store";
 import { InsertionService } from "./insertion-service";
@@ -85,6 +93,7 @@ const sherpaRuntimeService = new SherpaRuntimeService();
 const parakeetAsrProvider = new ParakeetAsrProvider();
 const hardwareService = new HardwareService();
 const windowsHelperService = new WindowsHelperService();
+const elevationService = new ElevationService(windowsHelperService);
 const modifierHotkeys = new ModifierHotkeys((accelerators, onEvent, onExit) =>
   windowsHelperService.watchModifierHotkeys(accelerators, onEvent, onExit)
 );
@@ -132,18 +141,31 @@ function getAppIconPath(): string {
   const resourcesRoot = app.isPackaged ? process.resourcesPath : join(app.getAppPath(), "resources");
   return join(resourcesRoot, "icons", "voxtype.ico");
 }
-function applyStartupSettings(settings: AppSettings): void {
-  if (process.platform !== "win32") {
-    return;
-  }
-  app.setLoginItemSettings({ openAtLogin: settings.startWithWindows });
+async function applyStartupSettings(settings: AppSettings): Promise<void> {
+  await elevationService.syncStartupRegistration(settings);
+  refreshTrayMenu(settings);
 }
 async function applySettingsSideEffects(settings: AppSettings): Promise<void> {
-  applyStartupSettings(settings);
+  await applyStartupSettings(settings);
   startAutomaticUpdateChecks(settings);
   void llmCleanupService.applySettings();
   void transcriptionService.applySettings();
   await registerConfiguredHotkeys();
+}
+async function restartApp(options: AppRestartOptions = {}): Promise<AppRestartResult> {
+  const settings = await settingsStore.get();
+  const asAdministrator = options.asAdministrator ?? settings.runAsAdministrator;
+  return elevationService.restart({
+    asAdministrator,
+    beforeRelaunch: () => {
+      unregisterConfiguredHotkeys();
+      app.releaseSingleInstanceLock();
+    },
+    onRelaunchAborted: async () => {
+      app.requestSingleInstanceLock();
+      await registerConfiguredHotkeys();
+    }
+  });
 }
 function stopLocalModelsIfIdle(): void {
   if (dictationHotkeyState.recording || activeLocalTranscriptions > 0) {
@@ -187,11 +209,10 @@ function createWindow(): void {
     void mainWindow.loadFile(join(__dirname, "../renderer/index.html"));
   }
 }
-function createTray(): void {
-  const icon = nativeImage.createFromPath(getAppIconPath());
-  tray = new Tray(icon);
-  tray.setToolTip("VoxType");
-  tray.on("double-click", showMainWindow);
+function refreshTrayMenu(settings: AppSettings): void {
+  if (!tray) {
+    return;
+  }
   tray.setContextMenu(
     Menu.buildFromTemplate([
       {
@@ -199,11 +220,24 @@ function createTray(): void {
         click: showMainWindow
       },
       {
+        label: settings.runAsAdministrator ? "Restart as administrator" : "Restart",
+        click: () => {
+          void restartApp({ asAdministrator: settings.runAsAdministrator });
+        }
+      },
+      {
         label: "Quit",
         click: () => { app.quit(); }
       }
     ])
   );
+}
+function createTray(settings: AppSettings): void {
+  const icon = nativeImage.createFromPath(getAppIconPath());
+  tray = new Tray(icon);
+  tray.setToolTip("VoxType");
+  tray.on("double-click", showMainWindow);
+  refreshTrayMenu(settings);
 }
 function showMainWindow(): void {
   if (!mainWindow) {
@@ -756,14 +790,17 @@ function getHotkeyStatus(): HotkeyStatus {
   };
 }
 ipcMain.handle("app:get-version", () => app.getVersion());
-ipcMain.handle("app:get-info", () => {
+ipcMain.handle("app:get-info", async () => {
   const version = app.getVersion();
+  const isElevated = await elevationService.isElevated();
   return {
     isDeveloperBuild,
+    isElevated,
     version,
     versionLabel: isDeveloperBuild ? `${version}-dev` : version
   };
 });
+ipcMain.handle("app:restart", (_event, options?: AppRestartOptions) => restartApp(options));
 ipcMain.handle("app:update-status", () => updateService.getStatus());
 ipcMain.handle("app:check-for-updates", async () => {
   const checkPromise = updateService.check();
@@ -1212,16 +1249,22 @@ ipcMain.handle("recording-overlay:hide", () => {
 });
 ipcMain.handle("recording-overlay:get-state", () => overlayState);
 void app.whenReady().then(async () => {
+  if (!gotSingleInstanceLock) {
+    return;
+  }
+  const settings = await settingsStore.get();
+  if ((await elevationService.ensureElevatedAtStartup(settings)) === "relaunching") {
+    app.quit();
+    return;
+  }
   await cleanupStartupStorage().catch(() => undefined);
   await historyStore.cleanup().catch(() => undefined);
   Menu.setApplicationMenu(null);
-  void settingsStore.get().then((settings) => {
-    applyStartupSettings(settings);
-    startAutomaticUpdateChecks(settings);
-    void checkForUpdates({ revealWindowOnAvailable: true });
-  });
+  void applyStartupSettings(settings);
+  startAutomaticUpdateChecks(settings);
+  void checkForUpdates({ revealWindowOnAvailable: true });
   createWindow();
-  createTray();
+  createTray(settings);
   void registerConfiguredHotkeys();
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) {
