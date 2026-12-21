@@ -45,3 +45,10 @@ windows = { version = "0.62", features = [
   "Win32_UI_Input_KeyboardAndMouse",
   "Win32_UI_WindowsAndMessaging"
 ] }
+
+[lints.clippy]
+too_many_arguments = "allow"
+vec_box = "allow"
+clone_on_copy = "allow"
+unnecessary_mut_passed = "allow"
+field_reassign_with_default = "allow"
