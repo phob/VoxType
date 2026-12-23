@@ -18,10 +18,14 @@ import { DebugSettingsSection } from "./DebugSettingsSection";
 import { type ReadyAppViewProps } from "./app-types";
 
 export function DebugView(props: ReadyAppViewProps): ReactElement {
-  const { activeModel, activeTab, appStatus, applyDetectedAppAsInsertionTarget, busyMessage, captureInsertionTarget, captureScreenshot, clearDictionaryForm, confirmingDeleteModelId, currentTarget, deleteModel, dictionaryAppProcess, dictionaryCategory, dictionaryMatches, dictionaryPreferred, downloadModel, editingDictionaryEntryId, error, exactLocalModelSettingsPatch, fixLastText, insertionTarget, insertionTestResult, insertionTestText, installRuntime, installSpecificRuntime, latestOcrResult, latestScreenshot, latestTranscript, learnFixLastDictation, recognizeLatestScreenshot, recording, refreshActiveWindow, refreshHardware, removeDictionaryEntry, runInsertionTest, saveDictionaryEntry, screenshotMode, selectDictionaryEntry, setActiveTab, setDictionaryAppProcess, setDictionaryCategory, setDictionaryMatches, setDictionaryPreferred, setFixLastText, setInsertionTestText, setScreenshotMode, setupFirstRunCuda, startRecording, state, stopAndTranscribe, toggleDictionaryEntry, updateAppProfile, updateSettings, version } = props;
+  const { activeModel, activeTab, appStatus, applyDetectedAppAsInsertionTarget, busyMessage, captureInsertionTarget, captureScreenshot, clearDictionaryForm, confirmingDeleteModelId, currentTarget, deleteModel, dictionaryAppProcess, dictionaryCategory, dictionaryMatches, dictionaryPreferred, downloadModel, editingDictionaryEntryId, error, exactLocalModelSettingsPatch, fixLastText, insertionTarget, insertionTestResult, insertionTestText, installRuntime, installSpecificRuntime, isElevated, latestOcrResult, latestScreenshot, latestTranscript, learnFixLastDictation, recognizeLatestScreenshot, recording, refreshActiveWindow, refreshHardware, removeDictionaryEntry, runInsertionTest, saveDictionaryEntry, screenshotMode, selectDictionaryEntry, setActiveTab, setDictionaryAppProcess, setDictionaryCategory, setDictionaryMatches, setDictionaryPreferred, setFixLastText, setInsertionTestText, setScreenshotMode, setupFirstRunCuda, startRecording, state, stopAndTranscribe, toggleDictionaryEntry, updateAppProfile, updateSettings, version } = props;
   return (
     <main className="dev-shell">
-      <WindowTitleBar title="VoxType Debug" />
+      <WindowTitleBar
+        isElevated={isElevated}
+        runAsAdministrator={state.settings.runAsAdministrator}
+        title="VoxType Debug"
+      />
       <header className="dev-toolbar">
         <div className="app-title">VoxType Debug</div>
         <div className="toolbar-status">

@@ -17,7 +17,8 @@ import { join, resolve } from "node:path";
 import {
   buildElevatedStartupTaskXml,
   buildRelaunchArgs,
-  ELEVATION_ATTEMPTED_FLAG
+  ELEVATION_ATTEMPTED_FLAG,
+  getElevationPresentation
 } from "../../src/shared/elevation";
 import { connectToRenderer, sleep, waitFor } from "../e2e-app/cdp";
 import { e2eOutDir, tryGit } from "../e2e-dictation/pipeline";
@@ -125,6 +126,26 @@ function checkTaskXmlAndArgs(): void {
       JSON.stringify(marked) === JSON.stringify(["--foo", ELEVATION_ATTEMPTED_FLAG]),
     `stripped=${JSON.stringify(stripped)} marked=${JSON.stringify(marked)}`
   );
+
+  const elevatedEnabled = getElevationPresentation({ isElevated: true, runAsAdministrator: true });
+  const elevatedDisabled = getElevationPresentation({ isElevated: true, runAsAdministrator: false });
+  const standardEnabled = getElevationPresentation({ isElevated: false, runAsAdministrator: true });
+  const standardDisabled = getElevationPresentation({ isElevated: false, runAsAdministrator: false });
+  check(
+    "elevation presentation differentiates all four elevated/setting states",
+    elevatedEnabled.trayStatusLabel === "Running as administrator" &&
+      elevatedEnabled.trayRestartLabel === "Restart" &&
+      elevatedEnabled.windowTitle === "VoxType (Administrator)" &&
+      elevatedEnabled.titleBarBadge.label === "Administrator" &&
+      elevatedDisabled.trayRestartLabel === "Restart as standard user" &&
+      standardEnabled.trayStatusLabel === "Not running as administrator" &&
+      standardEnabled.trayRestartLabel === "Restart as administrator" &&
+      standardEnabled.titleBarBadge.label === "Not elevated" &&
+      standardDisabled.trayStatusLabel === "Running as standard user" &&
+      standardDisabled.trayRestartLabel === "Restart" &&
+      standardDisabled.titleBarBadge.label === "Standard",
+    `elevated+on=${elevatedEnabled.trayStatusLabel}/${elevatedEnabled.trayRestartLabel}, standard+on=${standardEnabled.trayStatusLabel}/${standardEnabled.trayRestartLabel}`
+  );
 }
 
 async function checkLiveApp(actualElevated: boolean): Promise<void> {
@@ -162,10 +183,17 @@ async function checkLiveApp(actualElevated: boolean): Promise<void> {
     const defaultLabelVisible = await page.evaluate<boolean>(
       "document.body.innerText.includes('Always run as administrator')"
     );
+    const defaultTitleBarBadge = await page.evaluate<string>(
+      "document.querySelector('.window-titlebar-elevation')?.textContent?.trim() ?? ''"
+    );
+    const expectedDefaultBadge = getElevationPresentation({
+      isElevated: actualElevated,
+      runAsAdministrator: false
+    }).titleBarBadge.label;
     check(
-      "Settings UI displays Always run as administrator toggle",
-      defaultLabelVisible,
-      `screenshot=${defaultScreenshot}`
+      "Settings UI displays Always run as administrator toggle and title bar badge",
+      defaultLabelVisible && defaultTitleBarBadge === expectedDefaultBadge,
+      `badge=${JSON.stringify(defaultTitleBarBadge)} expected=${JSON.stringify(expectedDefaultBadge)} screenshot=${defaultScreenshot}`
     );
 
     await page.evaluate("window.voxtype.settings.update({ runAsAdministrator: true })");
@@ -177,10 +205,19 @@ async function checkLiveApp(actualElevated: boolean): Promise<void> {
     const restartPromptVisible = await page.evaluate<boolean>(
       "document.body.innerText.includes('Restart as administrator')"
     );
+    const pendingTitleBarBadge = await page.evaluate<string>(
+      "document.querySelector('.window-titlebar-elevation')?.textContent?.trim() ?? ''"
+    );
+    const expectedPendingBadge = getElevationPresentation({
+      isElevated: actualElevated,
+      runAsAdministrator: true
+    }).titleBarBadge.label;
     check(
-      "enabling runAsAdministrator persists and surfaces restart prompt when not elevated",
-      settingsOnDisk.runAsAdministrator === true && (actualElevated || restartPromptVisible),
-      `disk=${String(settingsOnDisk.runAsAdministrator)} restartPromptVisible=${String(restartPromptVisible)} screenshot=${pendingScreenshot}`
+      "enabling runAsAdministrator persists and updates title bar badge and restart prompt",
+      settingsOnDisk.runAsAdministrator === true &&
+        pendingTitleBarBadge === expectedPendingBadge &&
+        (actualElevated || restartPromptVisible),
+      `disk=${String(settingsOnDisk.runAsAdministrator)} badge=${JSON.stringify(pendingTitleBarBadge)} restartPromptVisible=${String(restartPromptVisible)} screenshot=${pendingScreenshot}`
     );
 
     await page.evaluate("window.voxtype.settings.reset()");
@@ -224,23 +261,27 @@ async function checkLiveApp(actualElevated: boolean): Promise<void> {
 }
 
 async function checkStartupLoopGuard(actualElevated: boolean): Promise<void> {
-  const settingsPath = join(userDataDir, "settings.json");
-  const current = JSON.parse(readFileSync(settingsPath, "utf8")) as Record<string, unknown>;
-  writeFileSync(settingsPath, `${JSON.stringify({ ...current, runAsAdministrator: true }, null, 2)}\n`);
+  const loopGuardUserDataDir = join(workDir, "user-data-loop-guard");
+  const loopGuardPort = port + 1;
+  mkdirSync(loopGuardUserDataDir, { recursive: true });
+  writeFileSync(
+    join(loopGuardUserDataDir, "settings.json"),
+    `${JSON.stringify({ runAsAdministrator: true }, null, 2)}\n`
+  );
 
   const child = spawn(
     electron,
     [
       ".",
-      `--user-data-dir=${userDataDir}`,
-      `--remote-debugging-port=${String(port)}`,
+      `--user-data-dir=${loopGuardUserDataDir}`,
+      `--remote-debugging-port=${String(loopGuardPort)}`,
       ELEVATION_ATTEMPTED_FLAG
     ],
     { stdio: ["ignore", "pipe", "pipe"], env: buildAppEnv() }
   );
 
   try {
-    const page = await connectToRenderer(port);
+    const page = await connectToRenderer(loopGuardPort);
     const [settings, appInfo] = await Promise.all([
       page.evaluate<{ runAsAdministrator: boolean }>("window.voxtype.settings.get()"),
       page.evaluate<{ isElevated: boolean }>("window.voxtype.getAppInfo()")

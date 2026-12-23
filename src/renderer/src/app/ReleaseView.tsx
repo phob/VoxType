@@ -42,7 +42,11 @@ export function ReleaseView(props: ReadyAppViewProps): ReactElement {
 
     return (
       <main className="app-shell release-shell">
-        <WindowTitleBar title="VoxType" />
+        <WindowTitleBar
+          isElevated={isElevated}
+          runAsAdministrator={state.settings.runAsAdministrator}
+          title="VoxType"
+        />
         <aside className="release-sidebar" aria-label="Main navigation">
           <div className="release-sidebar-spacer" />
           <nav className="release-nav">

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { AlertCircle, ArrowRight, BookOpen, Box, Check, ChevronDown, Cloud, Code2, FileText, History, Home, Keyboard, Minus, Settings, ShieldCheck, UserPlus, X, Zap, type LucideIcon } from "lucide-react";
 import { buildWhisperPromptContext } from "../../../shared/prompt-context";
+import { getElevationPresentation } from "../../../shared/elevation";
 import { type DictionaryEntry } from "../../../shared/dictionary";
 import { type HardwareAccelerationReport } from "../../../shared/hardware";
 import { type OpenAiCredentialStatus } from "../../../shared/openai-credentials";
@@ -120,12 +121,39 @@ export function normalizeHotkey(value: string): string {
   return [...modifiers, key].join("+");
 }
 
-export function WindowTitleBar({ title }: { title: string }): ReactElement {
+export function WindowTitleBar({
+  title,
+  isElevated,
+  runAsAdministrator
+}: {
+  title: string;
+  isElevated?: boolean;
+  runAsAdministrator?: boolean;
+}): ReactElement {
+  const badge =
+    typeof isElevated === "boolean"
+      ? getElevationPresentation({
+          isElevated,
+          runAsAdministrator: Boolean(runAsAdministrator)
+        }).titleBarBadge
+      : null;
+
   return (
     <div className="window-titlebar">
       <div className="window-titlebar-brand">
         <img alt="" className="window-titlebar-mark" src={voxtypeLogoUrl} />
         <span>{title}</span>
+        {badge ? (
+          <span
+            className={`window-titlebar-elevation window-titlebar-elevation-${badge.tone}`}
+            title={badge.tooltip}
+          >
+            {isElevated ? (
+              <ShieldCheck aria-hidden="true" className="window-titlebar-elevation-icon" />
+            ) : null}
+            <span>{badge.label}</span>
+          </span>
+        ) : null}
       </div>
       <div className="window-controls">
         <button

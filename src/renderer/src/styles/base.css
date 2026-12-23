@@ -119,6 +119,41 @@ html.overlay-page body {
   object-fit: contain;
 }
 
+.window-titlebar-elevation {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid rgb(75 91 107 / 0.52);
+  border-radius: 4px;
+  color: #9ca8b6;
+  background: rgb(13 22 29 / 0.72);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  -webkit-app-region: no-drag;
+}
+
+.window-titlebar-elevation-icon {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
+.window-titlebar-elevation-accent {
+  border-color: rgb(35 214 207 / 0.48);
+  color: #6ee6df;
+  background: rgb(35 214 207 / 0.1);
+}
+
+.window-titlebar-elevation-warning {
+  border-color: rgb(255 116 79 / 0.52);
+  color: #ffb097;
+  background: rgb(255 116 79 / 0.1);
+}
+
 .window-controls {
   display: flex;
   height: 100%;

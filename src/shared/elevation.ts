@@ -7,6 +7,69 @@ export interface StartupTaskXmlOptions {
   workingDirectory: string;
 }
 
+export type ElevationBadgeTone = "accent" | "warning" | "neutral";
+
+export interface ElevationPresentation {
+  windowTitle: string;
+  trayTooltip: string;
+  trayStatusLabel: string;
+  trayRestartLabel: string;
+  titleBarBadge: {
+    label: string;
+    tone: ElevationBadgeTone;
+    tooltip: string;
+  };
+}
+
+/**
+ * Single source of truth for how elevation state is displayed across the window title bar,
+ * OS window title, tray tooltip, and tray menu.
+ */
+export function getElevationPresentation(state: {
+  isElevated: boolean;
+  runAsAdministrator: boolean;
+}): ElevationPresentation {
+  if (state.isElevated) {
+    return {
+      windowTitle: "VoxType (Administrator)",
+      trayTooltip: "VoxType (Administrator)",
+      trayStatusLabel: "Running as administrator",
+      trayRestartLabel: state.runAsAdministrator ? "Restart" : "Restart as standard user",
+      titleBarBadge: {
+        label: "Administrator",
+        tone: "accent",
+        tooltip: "VoxType is running with administrator privileges."
+      }
+    };
+  }
+
+  if (state.runAsAdministrator) {
+    return {
+      windowTitle: "VoxType",
+      trayTooltip: "VoxType",
+      trayStatusLabel: "Not running as administrator",
+      trayRestartLabel: "Restart as administrator",
+      titleBarBadge: {
+        label: "Not elevated",
+        tone: "warning",
+        tooltip: "Always run as administrator is enabled, but this instance is not elevated yet."
+      }
+    };
+  }
+
+  return {
+    windowTitle: "VoxType",
+    trayTooltip: "VoxType",
+    trayStatusLabel: "Running as standard user",
+    trayRestartLabel: "Restart",
+    titleBarBadge: {
+      label: "Standard",
+      tone: "neutral",
+      tooltip: "VoxType is running without administrator privileges."
+    }
+  };
+}
+
 /**
  * Strips internal elevation flags from `argv` (excluding argv[0]) so restarts and UAC relaunches
  * preserve user/dev flags without looping or accumulating flags.

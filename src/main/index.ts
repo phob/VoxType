@@ -5,6 +5,7 @@ import { getOpenAiModelIdForMode, OPENAI_TRANSCRIBE_MODEL_ID } from "../shared/o
 import { resolveCloudPromptPackOcrEnabled } from "../shared/cloud-prompt-pack-settings";
 import { getCloudDictationReadiness } from "../shared/cloud-status";
 import { type DictionaryCreateInput, type DictionaryPatch } from "../shared/dictionary";
+import { getElevationPresentation } from "../shared/elevation";
 import { buildOcrPromptContext, type OcrPromptContext } from "../shared/ocr-context";
 import { type SpeechSegment } from "../shared/speech-segments";
 import { type AppProfile, type AppProfileEditableFields, type AppSettings, type InsertionMode, type SettingsPatch, findAppProfile, shouldSuspendDictationHotkeys } from "../shared/settings";
@@ -62,6 +63,7 @@ let foregroundWindow: ActiveWindowInfo | null = null;
 let updateCheckTimer: ReturnType<typeof setInterval> | null = null;
 let hotkeysManuallySuspended = false;
 let revealMainWindowOnReady = false;
+let currentProcessElevated = false;
 const holdToDictateThresholdMs = 700;
 const updateCheckIntervalMs = 60 * 60 * 1000;
 const foregroundWatchRestartDelayMs = 2_000;
@@ -178,9 +180,13 @@ function shouldStartMinimized(settings: AppSettings): boolean {
   return !isDeveloperBuild && settings.startMinimized;
 }
 function createWindow(): void {
+  const presentation = getElevationPresentation({
+    isElevated: currentProcessElevated,
+    runAsAdministrator: false
+  });
   mainWindow = new BrowserWindow({
     width: 1100, height: 760, minWidth: 900, minHeight: 620,
-    resizable: false, maximizable: false, title: "VoxType",
+    resizable: false, maximizable: false, title: presentation.windowTitle,
     icon: getAppIconPath(), frame: false, autoHideMenuBar: true,
     backgroundColor: "#101114", show: false,
     webPreferences: { preload: join(__dirname, "../preload/index.mjs"), contextIsolation: true, nodeIntegration: false, sandbox: false }
@@ -213,14 +219,24 @@ function refreshTrayMenu(settings: AppSettings): void {
   if (!tray) {
     return;
   }
+  const presentation = getElevationPresentation({
+    isElevated: currentProcessElevated,
+    runAsAdministrator: settings.runAsAdministrator
+  });
+  tray.setToolTip(presentation.trayTooltip);
   tray.setContextMenu(
     Menu.buildFromTemplate([
+      {
+        label: presentation.trayStatusLabel,
+        enabled: false
+      },
+      { type: "separator" },
       {
         label: "Show VoxType",
         click: showMainWindow
       },
       {
-        label: settings.runAsAdministrator ? "Restart as administrator" : "Restart",
+        label: presentation.trayRestartLabel,
         click: () => {
           void restartApp({ asAdministrator: settings.runAsAdministrator });
         }
@@ -235,7 +251,6 @@ function refreshTrayMenu(settings: AppSettings): void {
 function createTray(settings: AppSettings): void {
   const icon = nativeImage.createFromPath(getAppIconPath());
   tray = new Tray(icon);
-  tray.setToolTip("VoxType");
   tray.on("double-click", showMainWindow);
   refreshTrayMenu(settings);
 }
@@ -1257,6 +1272,7 @@ void app.whenReady().then(async () => {
     app.quit();
     return;
   }
+  currentProcessElevated = await elevationService.isElevated();
   await cleanupStartupStorage().catch(() => undefined);
   await historyStore.cleanup().catch(() => undefined);
   Menu.setApplicationMenu(null);

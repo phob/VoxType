@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { eventModifiers, eventToAccelerator } from "../hotkey-capture";
 import { type PcmRecorder, type PcmRecordingResult } from "../audio-recorder";
+import { getElevationPresentation } from "../../../shared/elevation";
 import { type OcrPromptContext } from "../../../shared/ocr-context";
 import { type OcrResult } from "../../../shared/ocr";
 import { type UpdateStatus } from "../../../shared/updates";
@@ -199,6 +200,16 @@ export function ConnectedAppView(): ReactElement {
   useEffect(() => {
     recordingActionsRef.current = recordingActions;
   }, [recordingActions]);
+
+  useEffect(() => {
+    if (isOverlay) {
+      return;
+    }
+    document.title = getElevationPresentation({
+      isElevated,
+      runAsAdministrator: Boolean(state.settings?.runAsAdministrator)
+    }).windowTitle;
+  }, [isElevated, isOverlay, state.settings?.runAsAdministrator]);
 
   useEffect(() => {
     if (isOverlay) {
