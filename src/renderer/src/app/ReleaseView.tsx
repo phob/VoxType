@@ -28,7 +28,7 @@ import { ReleaseDictionarySection } from "./ReleaseDictionarySection";
 import { type ReadyAppViewProps, type SetupStep } from "./app-types";
 
 export function ReleaseView(props: ReadyAppViewProps): ReactElement {
-  const { activeDictationMode, activeModelLabel, activeProviderLanguageHint, activeRuntimeLabel, appStatus, busyMessage, captureHotkey, capturingHotkey, clearHotkey, cloudModeSelectionReady, confirmingDeleteModelId, copyTranscript, deleteModel, deleteParakeetModel, dictationModeSettingsPatch, downloadModel, downloadParakeetModel, error, exactLocalModelSettingsPatch, handleUpdateButtonClick, insertTranscript, isDeveloperBuild, isElevated, manualUpdateCooldownSeconds, playingTranscriptId, playTranscriptAudio, readinessDetail, readinessTitle, readyToDictate, realtimeModeSelectionReady, recording, releaseModelFilter, releaseModels, releaseSherpaModels, releaseTab, releaseTooltip, restartApp, retranscribingTranscriptId, setReleaseModelFilter, setReleaseTab, setReleaseTooltip, setupSteps, state, toggleRunAsAdministrator, transcribeSavedTranscript, updateButtonDisabled, updateButtonLabel, updateSettings, updateStatus, version } = props;
+  const { activeDictationMode, activeModel, activeModelLabel, activeProviderLanguageHint, activeRuntimeLabel, appStatus, busyMessage, captureHotkey, capturingHotkey, clearHotkey, cloudModeSelectionReady, confirmingDeleteModelId, copyTranscript, deleteModel, deleteParakeetModel, dictationModeSettingsPatch, downloadModel, downloadParakeetModel, error, exactLocalModelSettingsPatch, handleUpdateButtonClick, insertTranscript, isDeveloperBuild, isElevated, manualUpdateCooldownSeconds, playingTranscriptId, playTranscriptAudio, readinessDetail, readinessTitle, readyToDictate, realtimeModeSelectionReady, recording, releaseModelFilter, releaseModels, releaseSherpaModels, releaseTab, releaseTooltip, restartApp, retranscribingTranscriptId, setReleaseModelFilter, setReleaseTab, setReleaseTooltip, setupSteps, state, toggleRunAsAdministrator, transcribeSavedTranscript, updateButtonDisabled, updateButtonLabel, updateSettings, updateStatus, version } = props;
   const incompleteSetupSteps = setupSteps.filter((step: SetupStep) => !step.ready);
   const parakeetHotwordsAvailable = state.sherpaModels.some((model) => model.hotwordsAvailable);
   const readinessPanelClassName = [
@@ -610,11 +610,11 @@ export function ReleaseView(props: ReadyAppViewProps): ReactElement {
                   <div className="model-actions">
                     <button
                       className="release-secondary-button"
-                      disabled={state.settings.activeModelId === model.id}
+                      disabled={activeModel?.id === model.id}
                       onClick={() => void updateSettings(exactLocalModelSettingsPatch(model.id))}
                       type="button"
                     >
-                      {state.settings.activeModelId === model.id ? "Active" : "Use"}
+                      {activeModel?.id === model.id ? "Active" : "Use"}
                     </button>
                     <button
                       className="release-primary-button"

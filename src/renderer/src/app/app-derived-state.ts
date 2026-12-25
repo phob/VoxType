@@ -5,6 +5,7 @@ import {
   currentOpenAiModeImplementationReadiness
 } from "../../../shared/openai-readiness";
 import { getProviderLanguageHint } from "../../../shared/provider-language";
+import { resolveLocalModelId } from "../../../shared/settings";
 import { type UpdateStatus } from "../../../shared/updates";
 import { type ActiveWindowInfo } from "../../../shared/windows-helper";
 import {
@@ -43,7 +44,6 @@ export function deriveAppState({
   state,
   updateStatus
 }: AppDerivedStateInput): AppDerivedState {
-  const activeModel = state.models.find((model) => model.id === state.settings?.activeModelId);
   const selectedProfile =
     state.settings?.appProfiles.find(
       (profile) => profile.processName === selectedProfileProcessName
@@ -61,6 +61,9 @@ export function deriveAppState({
     state.settings?.whisperPromptOverride ?? ""
   );
   const activeDictationMode = getDictationMode(state.settings?.dictationModeId ?? "local.balanced");
+  // The model a dictation runs, which can differ from the last model picked or downloaded.
+  const activeModelId = state.settings ? resolveLocalModelId(state.settings, activeDictationMode) : undefined;
+  const activeModel = state.models.find((model) => model.id === activeModelId);
   const activeModeIsParakeet = activeDictationMode.providerId === "local-parakeet";
   const activeParakeetModel = activeModeIsParakeet
     ? state.sherpaModels.find((model) => model.id === activeDictationMode.modelId)
@@ -76,7 +79,7 @@ export function deriveAppState({
       ? activeDictationMode.secondaryText
       : activeModeIsParakeet
         ? (activeParakeetModel?.name ?? activeDictationMode.secondaryText)
-        : (activeModel?.name ?? state.settings?.activeModelId ?? "—");
+        : (activeModel?.name ?? activeModelId ?? "—");
   const appStatus = error ? "Error" : recording ? "Recording" : busyMessage ?? "Ready";
   const normalizedCloudSessionMaxMinutes =
     state.settings?.cloudSessionMaxMs === null

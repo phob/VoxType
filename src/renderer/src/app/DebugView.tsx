@@ -33,7 +33,7 @@ export function DebugView(props: ReadyAppViewProps): ReactElement {
           <code>{appStatus}</code>
         </div>
         <select
-          value={state.settings.activeModelId}
+          value={activeModel?.id ?? ""}
           onChange={(event) => void updateSettings(exactLocalModelSettingsPatch(event.target.value))}
         >
           <option value="">model</option>
@@ -104,7 +104,7 @@ export function DebugView(props: ReadyAppViewProps): ReactElement {
                       <td>{model.name}</td>
                       <td>{model.sizeLabel}</td>
                       <td>{gpuFitLabel(state.hardware, model.id)}</td>
-                      <td>{state.settings.activeModelId === model.id ? "selected" : model.status}</td>
+                      <td>{activeModel?.id === model.id ? "selected" : model.status}</td>
                       <td><code>{model.localPath}</code></td>
                       <td>
                         <div className="table-actions">
