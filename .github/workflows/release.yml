@@ -101,7 +101,8 @@ jobs:
         with:
           bun-version: latest
 
-      - uses: dtolnay/rust-toolchain@stable
+      # Installs the version pinned in rust-toolchain.toml.
+      - run: rustup toolchain install
 
       - run: bun install --frozen-lockfile
 

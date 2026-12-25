@@ -110,7 +110,7 @@
         let (width, height) = image.dimensions();
         let mut bgra = image.into_raw();
 
-        for pixel in bgra.chunks_exact_mut(4) {
+        for pixel in bgra.as_chunks_mut::<4>().0 {
             pixel.swap(0, 2);
         }
 
@@ -358,7 +358,7 @@
             return Err("Could not read screenshot bitmap pixels.".to_string());
         }
 
-        for pixel in pixels.chunks_exact_mut(4) {
+        for pixel in pixels.as_chunks_mut::<4>().0 {
             pixel.swap(0, 2);
             pixel[3] = 255;
         }
