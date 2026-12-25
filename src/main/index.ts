@@ -57,7 +57,9 @@ let registeredDictationHotkey: string | null = null;
 let registeredDictationHoldHotkey: string | null = null;
 let dictationSuspendedForGame = false;
 let suspendedProcessName: string | null = null;
-let activeLocalTranscriptions = 0;
+let activeModelJobs = 0;
+// A dictation needs its models from the start of the recording until its audio has been transcribed.
+let dictationAudio: "none" | "recording" | "awaitingTranscription" = "none";
 let foregroundWatch: Promise<{ stop: () => void }> | null = null;
 let foregroundWindow: ActiveWindowInfo | null = null;
 let updateCheckTimer: ReturnType<typeof setInterval> | null = null;
@@ -170,11 +172,28 @@ async function restartApp(options: AppRestartOptions = {}): Promise<AppRestartRe
   });
 }
 function stopLocalModelsIfIdle(): void {
-  if (dictationHotkeyState.recording || activeLocalTranscriptions > 0) {
+  if (dictationAudio !== "none" || activeModelJobs > 0) {
     return;
   }
   llmCleanupService.stop();
   transcriptionService.stop();
+}
+/** Ends the wait for a transcription; a recording that is already running again keeps its models. */
+function endTranscriptionWait(): void {
+  if (dictationAudio === "awaitingTranscription") {
+    dictationAudio = "none";
+  }
+}
+/** Runs a job that uses the local models, then frees their memory unless something else still needs them. */
+async function runModelJob<T>(job: () => Promise<T>): Promise<T> {
+  activeModelJobs += 1;
+  endTranscriptionWait();
+  try {
+    return await job();
+  } finally {
+    activeModelJobs -= 1;
+    stopLocalModelsIfIdle();
+  }
 }
 function shouldStartMinimized(settings: AppSettings): boolean {
   return !isDeveloperBuild && settings.startMinimized;
@@ -377,9 +396,6 @@ function stopDictationHotkey(discard = false): boolean {
     ocrContext: null
   };
   mainWindow?.webContents.send("dictation-hotkey-stop", payload);
-  if (discard && dictationSuspendedForGame) {
-    stopLocalModelsIfIdle();
-  }
   return true;
 }
 function logRealtimeTiming(event: string, details: Record<string, unknown> = {}): void {
@@ -886,7 +902,7 @@ ipcMain.handle("openai:test-connection", async () => {
 });
 ipcMain.handle("llm-cleanup:get-status", () => llmCleanupService.getStatus());
 ipcMain.handle("llm-cleanup:install", () => llmCleanupService.install());
-ipcMain.handle("llm-cleanup:test", (_event, text: string) => llmCleanupService.test(text));
+ipcMain.handle("llm-cleanup:test", (_event, text: string) => runModelJob(() => llmCleanupService.test(text)));
 ipcMain.handle("models:list", () => modelService.list());
 ipcMain.handle("models:download", (_event, modelId: string) => modelService.download(modelId));
 ipcMain.handle("models:delete", (_event, modelId: string) => modelService.delete(modelId));
@@ -985,15 +1001,7 @@ ipcMain.handle(
         ? lastCursorContext.context
         : null;
     lastCursorContext = null;
-    activeLocalTranscriptions += 1;
-    try {
-      return await transcriptionService.transcribeWav(bytes, { ...context, cursorContext });
-    } finally {
-      activeLocalTranscriptions -= 1;
-      if (dictationSuspendedForGame) {
-        stopLocalModelsIfIdle();
-      }
-    }
+    return runModelJob(() => transcriptionService.transcribeWav(bytes, { ...context, cursorContext }));
   }
 );
 ipcMain.handle(
@@ -1098,14 +1106,14 @@ ipcMain.handle("transcription:realtime-finalize", async (_event, fallbackWavByte
     });
   }
   try {
-    return await realtimeCloudHistoryService.save({
+    return await runModelJob(() => realtimeCloudHistoryService.save({
       mode,
       turns: snapshot.turns,
       startedAtMs: snapshot.startedAtMs,
       endedAtMs: Date.now(),
       processName,
       language: snapshot.language
-    });
+    }));
   } catch (error) {
     updateOverlay({
       mode: "finalizing",
@@ -1158,7 +1166,9 @@ ipcMain.handle("dictation:set-hotkey-recording", (_event, recording: boolean) =>
     recording,
     ocrContext: recording ? dictationHotkeyState.ocrContext : null
   };
-  if (!recording && dictationSuspendedForGame) {
+  if (!recording) {
+    // Covers dictations that end without a transcription, such as a discarded one.
+    endTranscriptionWait();
     stopLocalModelsIfIdle();
   }
   return dictationHotkeyState;
@@ -1212,31 +1222,49 @@ ipcMain.handle("windows-helper:send-hotkey", (_event, accelerator: string) =>
 ipcMain.handle("windows-helper:capture-screenshot", (_event, mode: "screen" | "activeWindow") =>
   windowsHelperService.captureScreenshot(mode)
 );
-ipcMain.handle("windows-helper:start-recording", (_event, options: NativeRecordingOptions) =>
+ipcMain.handle("windows-helper:start-recording", async (_event, options: NativeRecordingOptions) =>
   {
-    // Load the speech and cleanup models while the user speaks; both unload after idle time.
+    // Load the speech and cleanup models while the user speaks; both unload when the dictation ends.
+    dictationAudio = "recording";
     const targetProcessName = dictationHotkeyState.recording ? dictationHotkeyState.target?.processName ?? null : null;
-    void transcriptionService.prewarm(targetProcessName);
-    void llmCleanupService.prewarm(targetProcessName);
+    // A very short dictation can end before its models finish loading.
+    void Promise.allSettled([
+      transcriptionService.prewarm(targetProcessName),
+      llmCleanupService.prewarm(targetProcessName)
+    ]).then(stopLocalModelsIfIdle);
     resetPendingRealtimePcm16Audio();
     resetRecordingRealtimePcm16Counters();
-    return windowsHelperService.startRecording(options, (level, pcm16Chunk) => {
-      updateOverlay({
-        level: Math.max(level.rms * 3, level.peak)
+    try {
+      await windowsHelperService.startRecording(options, (level, pcm16Chunk) => {
+        updateOverlay({
+          level: Math.max(level.rms * 3, level.peak)
+        });
+        if (pcm16Chunk) {
+          realtimeAudioBuffer.addRecordingChunk(pcm16Chunk);
+          appendRealtimePcm16AudioSafely(pcm16Chunk);
+        }
       });
-      if (pcm16Chunk) {
-        realtimeAudioBuffer.addRecordingChunk(pcm16Chunk);
-        appendRealtimePcm16AudioSafely(pcm16Chunk);
-      }
-    });
+    } catch (error) {
+      dictationAudio = "none";
+      stopLocalModelsIfIdle();
+      throw error;
+    }
   }
 );
 ipcMain.handle("windows-helper:stop-recording", async () => {
-  const result = await windowsHelperService.stopRecording();
-  if (!activeRealtimeCloudSession) {
-    resetPendingRealtimePcm16Audio();
+  // Without speech the renderer drops the recording, so nothing will transcribe it.
+  let hasSpeech = false;
+  try {
+    const result = await windowsHelperService.stopRecording();
+    hasSpeech = result.speechSegments === null || result.speechSegments.length > 0;
+    if (!activeRealtimeCloudSession) {
+      resetPendingRealtimePcm16Audio();
+    }
+    return result;
+  } finally {
+    dictationAudio = hasSpeech ? "awaitingTranscription" : "none";
+    stopLocalModelsIfIdle();
   }
-  return result;
 });
 ipcMain.handle("recording-overlay:show-recording", (_event, state?: Partial<RecordingOverlayState>) => {
   showOverlayMode("recording", "Recording", state);

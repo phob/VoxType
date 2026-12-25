@@ -1,5 +1,5 @@
 // LLM transcript cleanup for the app. Locally it installs the llama.cpp runtime and model on request and
-// keeps llama-server warm while cleanup is enabled; with a cloud provider it sends each dictation to
+// runs llama-server for the length of each dictation; with a cloud provider it sends each dictation to
 // OpenAI or Anthropic with the user's API key. Either way it cleans each dictation's text before insertion.
 import { app } from "electron";
 import { mkdir, stat } from "node:fs/promises";
@@ -93,7 +93,7 @@ export class LlmCleanupService {
     return this.installing;
   }
 
-  /** Called when a recording starts: load the model while the user speaks (it unloads after idle time). */
+  /** Called when a recording starts: load the model while the user speaks (it unloads when the dictation ends). */
   async prewarm(processName?: string | null): Promise<void> {
     const settings = await this.settingsStore.get();
 

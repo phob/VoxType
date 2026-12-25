@@ -151,7 +151,7 @@ function verifyAsrAndCloudContracts(): void {
     check(threw, `assertCloudDictationLogIsMetadataOnly must reject sensitive key "${sensitiveKey}".`);
   }
 
-  check(localModelIdleStopMs === 15 * 60_000, "Local warm servers must unload after 15 idle minutes.");
+  check(localModelIdleStopMs === 15 * 60_000, "Local model servers must stop after 15 minutes when a dictation never reports its end.");
 }
 
 async function verifySourceAndUiBoundaries(): Promise<void> {

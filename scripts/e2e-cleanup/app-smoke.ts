@@ -1,12 +1,12 @@
 // App-level E2E for AI cleanup: launches the built Electron app with a throwaway user-data directory
 // and drives it through the real preload API over the Chrome DevTools Protocol.
 //
-// Checks: runtime install through IPC, cleanup applied to a dictation, Whisper stays loaded between
-// dictations (the second one is fast), "raw" profile skips cleanup, a killed llama-server does not block
-// dictation, quitting leaves no llama-server or whisper-server behind, and the native helper reads the
-// text before the cursor in a real Notepad window.
-// Cloud cleanup (needs OPENAI_API_KEY; ANTHROPIC_API_KEY optional): switching to a cloud provider stops
-// llama-server, a dictation is rewritten by OpenAI, Offline Mode and a profile that blocks cloud keep the
+// Checks: runtime install through IPC, cleanup applied to a dictation, both models unload after a dictation,
+// a recording loads them and keeps them while saved audio is transcribed, a recording stopped right after it
+// started leaves nothing loaded, "raw" profile skips cleanup, a killed llama-server does not block dictation,
+// quitting during a recording leaves no llama-server or whisper-server behind, and the native helper reads
+// the text before the cursor in a real Notepad window.
+// Cloud cleanup (needs OPENAI_API_KEY; ANTHROPIC_API_KEY optional): a dictation is rewritten by OpenAI, Offline Mode and a profile that blocks cloud keep the
 // text local, and with ANTHROPIC_API_KEY Anthropic rewrites a dictation.
 //
 // Usage: bun run build && bun scripts/e2e-cleanup/app-smoke.ts
@@ -20,8 +20,9 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseCursorContext } from "../../src/shared/cursor-context";
+import { defaultSpeechSegmentation } from "../../src/shared/speech-segments";
 import { appDataDir, createPipelineContext, e2eOutDir, tryGit } from "../e2e-dictation/pipeline";
-import { connectToRenderer, sleep, type RendererPage } from "../e2e-app/cdp";
+import { connectToRenderer, sleep, waitFor, type RendererPage } from "../e2e-app/cdp";
 
 interface Check {
   name: string;
@@ -83,27 +84,51 @@ async function main(): Promise<void> {
     check("cleanup resolves a self-correction", cleaned.cleanupStatus === "applied" && !/thursday|no wait/i.test(cleaned.text),
       `${cleaned.cleanupStatus ?? "no cleanup"} in ${String(cleaned.cleanupMs ?? "-")} ms: "${cleaned.text}"`);
 
+    await checkUnloaded(app.pid, "a dictation unloads both models");
+
     const raw = await transcribe(page, englishWav, "powershell.exe");
     check("raw profile skips cleanup", raw.cleanupStatus === null && /thursday/i.test(raw.text), `"${raw.text}"`);
-    check("Whisper stays loaded between dictations", raw.durationMs < 1_000,
-      `first dictation ${String(cleaned.durationMs)} ms (model load + cleanup), next ${String(raw.durationMs)} ms`);
 
-    const killed = spawnSync("powershell.exe", ["-NoProfile", "-Command",
-      `Get-Process llama-server -ErrorAction SilentlyContinue | Where-Object { $_.Path -like '${userDataDir}*' } | Stop-Process -Force -PassThru | Measure-Object | Select-Object -ExpandProperty Count`
-    ], { encoding: "utf8" }).stdout.trim();
+    await startRecording(page);
+    const loaded = await waitFor(async () => {
+      const counts = modelServers(app.pid);
+      return counts.whisper === 1 && counts.llama === 1 ? counts : null;
+    }, 15_000);
+    check("starting a recording loads both models", loaded !== null, describeServers(modelServers(app.pid)));
+    const duringRecording = await transcribe(page, englishWav, null);
+    const kept = modelServers(app.pid);
+    check("transcribing saved audio during a recording keeps its models loaded", kept.whisper === 1 && kept.llama === 1,
+      `${describeServers(kept)} after a transcription that took ${String(duringRecording.durationMs)} ms`);
+
+    // The recorder and the model survive until here; kill the model mid-recording, then transcribe.
+    const killed = killLlamaServers();
     const afterKill = await transcribe(page, englishWav, null);
-    check("killed llama-server restarts within the dictation", afterKill.cleanupStatus === "applied" && !/thursday/i.test(afterKill.text),
-      `killed ${killed} process(es); next dictation ${afterKill.cleanupStatus ?? "no cleanup"} in ${String(afterKill.cleanupMs ?? "-")} ms: "${afterKill.text}"`);
+    check("killed llama-server restarts within the dictation", killed === 1 && afterKill.cleanupStatus === "applied" && !/thursday/i.test(afterKill.text),
+      `killed ${String(killed)} process(es); next dictation ${afterKill.cleanupStatus ?? "no cleanup"} in ${String(afterKill.cleanupMs ?? "-")} ms: "${afterKill.text}"`);
+    await endRecording(page);
+    await checkUnloaded(app.pid, "a recording that ends without a transcription unloads both models");
+
+    await startRecording(page);
+    await endRecording(page);
+    // Longer than both models need to load, so a load that outlived the recording would show up.
+    await sleep(6_000);
+    await checkUnloaded(app.pid, "a recording stopped right after it started leaves no model loaded");
 
     await checkCloudCleanup(page, englishWav);
 
+    await page.evaluate(`window.voxtype.settings.update({ llmCleanupProvider: "local" })`);
+    await startRecording(page);
+    const beforeQuit = await waitFor(async () => {
+      const counts = modelServers(app.pid);
+      return counts.whisper === 1 && counts.llama === 1 ? counts : null;
+    }, 15_000);
     await page.quitApp();
     await Promise.race([appExited, sleep(15_000)]);
     const appGone = app.exitCode !== null;
     const leftover = llamaServersUnder(userDataDir);
     const whisperLeftover = childProcessCount(app.pid, "whisper-server.exe");
-    check("quitting stops both model servers", appGone && leftover === 0 && whisperLeftover === 0,
-      `app ${appGone ? "exited" : "still running"}, ${String(leftover)} llama-server and ${String(whisperLeftover)} whisper-server left`);
+    check("quitting during a recording stops both model servers", beforeQuit !== null && appGone && leftover === 0 && whisperLeftover === 0,
+      `both loaded before quitting: ${String(beforeQuit !== null)}, app ${appGone ? "exited" : "still running"}, ${String(leftover)} llama-server and ${String(whisperLeftover)} whisper-server left`);
   } finally {
     if (app.exitCode === null) {
       app.kill();
@@ -161,8 +186,6 @@ async function checkCloudCleanup(page: RendererPage, englishWav: string): Promis
   }
 
   await page.evaluate(`window.voxtype.settings.update({ llmCleanupProvider: "openai", llmCleanupLevel: "rewrite" })`);
-  await sleep(1_000);
-  check("switching to a cloud provider stops llama-server", llamaServersUnder(userDataDir) === 0, `${String(llamaServersUnder(userDataDir))} llama-server left`);
   await page.screenshotSettings(join(e2eOutDir, "cleanup-settings-cloud.png"));
 
   const rewritten = await transcribe(page, englishWav, null);
@@ -218,6 +241,50 @@ async function checkFocusedTextInNotepad(): Promise<void> {
     spawnSync("powershell.exe", ["-NoProfile", "-Command", "Get-Process notepad -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -like '*cursor-context*' } | Stop-Process -Force"]);
     notepad.kill();
   }
+}
+
+/** Records from the default microphone like a dictation does, but without the hotkey and the overlay. */
+async function startRecording(page: RendererPage): Promise<void> {
+  await page.evaluate(`window.voxtype.windowsHelper.startRecording(${JSON.stringify({
+    captureMode: "sharedCapture",
+    inputDeviceId: "default",
+    vadEnabled: true,
+    realtimePcm16Enabled: false,
+    speechSegmentation: defaultSpeechSegmentation
+  })})`);
+}
+
+/** Stops and drops the recording, with the calls the renderer makes for a discarded dictation. */
+async function endRecording(page: RendererPage): Promise<void> {
+  await page.evaluate("window.voxtype.windowsHelper.stopRecording().then(() => window.voxtype.dictation.setHotkeyRecording(false)).then(() => true)");
+}
+
+interface ModelServers {
+  whisper: number;
+  llama: number;
+}
+
+function modelServers(appPid: number | undefined): ModelServers {
+  return { whisper: childProcessCount(appPid, "whisper-server.exe"), llama: childProcessCount(appPid, "llama-server.exe") };
+}
+
+function describeServers(servers: ModelServers): string {
+  return `${String(servers.whisper)} whisper-server, ${String(servers.llama)} llama-server`;
+}
+
+async function checkUnloaded(appPid: number | undefined, name: string): Promise<void> {
+  const servers = await waitFor(async () => {
+    const counts = modelServers(appPid);
+    return counts.whisper === 0 && counts.llama === 0 ? counts : null;
+  }, 5_000);
+  check(name, servers !== null, describeServers(servers ?? modelServers(appPid)));
+}
+
+function killLlamaServers(): number {
+  const output = spawnSync("powershell.exe", ["-NoProfile", "-Command",
+    `Get-Process llama-server -ErrorAction SilentlyContinue | Where-Object { $_.Path -like '${userDataDir}*' } | Stop-Process -Force -PassThru | Measure-Object | Select-Object -ExpandProperty Count`
+  ], { encoding: "utf8" }).stdout.trim();
+  return Number.parseInt(output, 10) || 0;
 }
 
 function childProcessCount(parentPid: number | undefined, name: string): number {

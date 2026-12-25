@@ -1,5 +1,6 @@
 // Keeps whisper.cpp's `whisper-server` (shipped in the same release zip as whisper-cli) warm on
-// localhost, so a dictation does not pay the model load (~1 s for large-v3-turbo on CUDA) every time.
+// localhost for one dictation: the model loads (~1 s for large-v3-turbo on CUDA) while the user speaks and
+// serves every speech chunk.
 // Decoding matches whisper-cli: beam search 5 / best-of 5, non-speech tokens suppressed, one request
 // per speech chunk so decoder context never carries across chunks.
 // Electron-free so the E2E harnesses drive exactly the same code as the app.

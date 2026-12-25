@@ -451,7 +451,7 @@ function statusLabel(status: LlmCleanupStatus | null): string {
   }
 
   if (status.server === "stopped") {
-    return `Ready. ${status.model.name} on ${where} loads when you start dictating and unloads after 15 idle minutes.`;
+    return `Ready. ${status.model.name} on ${where} loads when you start dictating and unloads after each dictation.`;
   }
 
   return `Starting ${status.model.name} on ${where}...`;

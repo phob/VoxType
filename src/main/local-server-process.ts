@@ -22,7 +22,7 @@ interface Running {
   ready: Promise<void>;
 }
 
-/** The app frees a model after this long without a dictation; the next recording loads it again while the user speaks. */
+/** The app stops its model servers after every dictation; this only catches a dictation that never reported its end. */
 export const localModelIdleStopMs = 15 * 60_000;
 
 const startupTimeoutMs = 120_000;
@@ -35,6 +35,7 @@ export class LocalServerProcess {
   private readonly stderrTail: string[] = [];
   private ensuring: Promise<string> = Promise.resolve("");
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
+  private stopCount = 0;
 
   /** Stop the process after this long without `ensure()`; null keeps it running. */
   constructor(private readonly idleStopMs: number | null = null) {}
@@ -56,13 +57,20 @@ export class LocalServerProcess {
    * returns its base URL. Serialized so a warm-up and a request cannot both spawn a process.
    */
   ensure(key: string, launch: () => LocalServerLaunch): Promise<string> {
-    const next = this.ensuring.then(() => this.ensureNow(key, launch));
+    const stopCount = this.stopCount;
+    const next = this.ensuring.then(() => this.ensureNow(key, launch, stopCount));
     this.ensuring = next.catch(() => "");
     this.scheduleIdleStop();
     return next;
   }
 
+  /** Also cancels an `ensure()` that has not spawned its process yet. */
   stop(): void {
+    this.stopCount += 1;
+    this.stopRunning();
+  }
+
+  private stopRunning(): void {
     const running = this.running;
     this.running = null;
     this.serverState = "stopped";
@@ -78,10 +86,15 @@ export class LocalServerProcess {
     }
   }
 
-  private async ensureNow(key: string, launch: () => LocalServerLaunch): Promise<string> {
+  private async ensureNow(key: string, launch: () => LocalServerLaunch, stopCount: number): Promise<string> {
     if (this.running?.key !== key) {
-      this.stop();
-      this.running = await this.start(key, launch());
+      this.stopRunning();
+      const port = await findFreePort();
+      const next = launch();
+      if (stopCount !== this.stopCount) {
+        throw new Error(`${next.name} was stopped before it started.`);
+      }
+      this.running = this.start(key, next, port);
     }
 
     await this.running.ready;
@@ -100,8 +113,7 @@ export class LocalServerProcess {
     this.idleTimer.unref();
   }
 
-  private async start(key: string, launch: LocalServerLaunch): Promise<Running> {
-    const port = await findFreePort();
+  private start(key: string, launch: LocalServerLaunch, port: number): Running {
     const baseUrl = `http://127.0.0.1:${String(port)}`;
 
     this.serverState = "starting";
