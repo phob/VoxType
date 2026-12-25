@@ -24,7 +24,7 @@ import { getModelById } from "../shared/models";
 import { getProviderLanguageHint } from "../shared/provider-language";
 import { type CursorContext } from "../shared/cursor-context";
 import { type OcrPromptContext } from "../shared/ocr-context";
-import { findAppProfile, type AppProfile, type AppSettings } from "../shared/settings";
+import { findAppProfile, resolveLocalModelId, type AppProfile, type AppSettings } from "../shared/settings";
 import { type SpeechSegment } from "../shared/speech-segments";
 import { type TranscriptEntry, type TranscriptionResult } from "../shared/transcripts";
 import { DictionaryStore } from "./dictionary-store";
@@ -576,18 +576,6 @@ function resolveDictationMode(settings: AppSettings, profile: AppProfile | null)
       : requestedModeId;
 
   return getDictationMode(modeId);
-}
-
-function resolveLocalModelId(settings: AppSettings, mode: DictationMode): string {
-  if (mode.id === "local.custom") {
-    return settings.localCustomModelId || settings.activeModelId;
-  }
-
-  if (mode.providerId === "local-whisper") {
-    return mode.modelId;
-  }
-
-  return settings.activeModelId;
 }
 
 function formatWhisperError(error: unknown, executable: string): string {

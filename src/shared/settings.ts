@@ -17,7 +17,7 @@ export const ocrTermModes = ["strict", "balanced", "broad"] as const;
 export const realtimeLatencyPresets = ["fast", "balanced", "accurate"] as const;
 export const whisperRuntimePreferences = ["auto", "cpu", "cuda", "vulkan"] as const;
 export const dictationHotkeySuspensions = ["auto", "always", "never"] as const;
-import { isDictationModeId, type DictationModeId } from "./asr";
+import { isDictationModeId, type DictationMode, type DictationModeId } from "./asr";
 import {
   defaultCloudCleanupModelIds,
   isCleanupLevel,
@@ -816,3 +816,16 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
 }
 
+
+/** The Whisper model a local mode runs; "Local custom" runs the model the user picked. */
+export function resolveLocalModelId(settings: AppSettings, mode: DictationMode): string {
+  if (mode.id === "local.custom") {
+    return settings.localCustomModelId || settings.activeModelId;
+  }
+
+  if (mode.providerId === "local-whisper") {
+    return mode.modelId;
+  }
+
+  return settings.activeModelId;
+}

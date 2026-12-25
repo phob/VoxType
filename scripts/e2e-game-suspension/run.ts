@@ -124,6 +124,9 @@ async function checkApp(windows: { game: string; maximized: string; cover: strin
       dictationHoldHotkey: hotkey,
       suspendDictationHotkeysInGames: true
     })})`);
+    // The window still lists the models of the old model directory; without a reload it refuses to record.
+    await page.evaluate("setTimeout(() => location.reload(), 0)");
+    await sleep(1_000);
     await setProfileSuspension(page, focusAndRead(windows.game), "auto");
     await sleep(1_000);
     const whisperAtStartup = childProcessCount(app.pid, "whisper-server.exe");
@@ -146,15 +149,15 @@ async function checkApp(windows: { game: string; maximized: string; cover: strin
     const inCover = await tapStartsAndStops(page, windows.cover);
     check("hotkey in the borderless monitor-covering window starts and stops dictation", inCover, `started and stopped ${String(inCover)} (expected true)`);
 
-    const whisperBeforeGame = await waitFor(async () => {
-      const count = childProcessCount(app.pid, "whisper-server.exe");
-      return count > 0 ? count : null;
-    }, 10_000);
+    press(windows.cover);
+    const loadedWhileRecording = await waitForWhisperServers(app.pid, 1);
+    press(windows.cover);
+    const unloadedAfterwards = await waitForWhisperServers(app.pid, 0);
+    check("whisper-server runs only during a dictation, without a game", loadedWhileRecording && unloadedAfterwards,
+      `loaded while recording ${String(loadedWhileRecording)}, unloaded afterwards ${String(unloadedAfterwards)} (expected true, true)`);
+
     focus(windows.game);
     const autoSuspended = await waitForStatus(page, (status) => status.dictationSuspendedForGame);
-    const whisperUnloadedInGame = await waitFor(async () => (childProcessCount(app.pid, "whisper-server.exe") === 0 ? true : null), 10_000);
-    check("focusing a game unloads whisper-server", whisperBeforeGame !== null && whisperUnloadedInGame === true,
-      `before game ${String(whisperBeforeGame ?? 0)}, in game ${String(childProcessCount(app.pid, "whisper-server.exe"))}`);
     await setProfileSuspension(page, focusAndRead(windows.game), "never");
     await afterForegroundChecks();
     const onNever = await tapStartsAndStops(page, windows.game);
@@ -331,6 +334,10 @@ async function tapStartsAndStops(page: RendererPage, hwnd: string): Promise<bool
   press(hwnd);
   const stopped = await waitFor(async () => (!(await dictationState(page)).recording ? true : null), 5_000);
   return started === true && stopped === true;
+}
+
+async function waitForWhisperServers(appPid: number | undefined, expected: number): Promise<boolean> {
+  return (await waitFor(async () => (childProcessCount(appPid, "whisper-server.exe") === expected ? true : null), 10_000)) === true;
 }
 
 function childProcessCount(parentPid: number | undefined, name: string): number {

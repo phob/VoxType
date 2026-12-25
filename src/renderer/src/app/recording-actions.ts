@@ -1,6 +1,6 @@
 import { startNativePcmRecorder } from "../audio-recorder";
 import { getDictationMode, type DictationModeId } from "../../../shared/asr";
-import { type AppSettings } from "../../../shared/settings";
+import { resolveLocalModelId, type AppSettings } from "../../../shared/settings";
 import { type TranscriptEntry } from "../../../shared/transcripts";
 import { type ActiveWindowInfo, type DictationHotkeyPayload } from "../../../shared/windows-helper";
 import { type OcrPromptContext } from "../../../shared/ocr-context";
@@ -30,18 +30,22 @@ export function useRecordingActions(ctx: RecordingActionContext): RecordingActio
     }
 
     const readinessMode = getDictationMode(readiness.modeId);
+    const localModelId =
+      readinessMode.providerId === "local-whisper" && state.settings
+        ? resolveLocalModelId(state.settings, readinessMode)
+        : readinessMode.modelId;
     const localModelDownloaded =
       readinessMode.providerId === "local-parakeet"
         ? state.sherpaModels.some(
             (model: AppState["sherpaModels"][number]) =>
-              model.id === readinessMode.modelId && model.status === "downloaded"
+              model.id === localModelId && model.status === "downloaded"
           )
         : state.models.find(
-            (model: AppState["models"][number]) => model.id === readinessMode.modelId
+            (model: AppState["models"][number]) => model.id === localModelId
           )?.status === "downloaded";
 
     if (!readiness.cloud && !localModelDownloaded) {
-      reportDictationError(`Download ${readinessMode.label} (${readinessMode.modelId}) before recording.`);
+      reportDictationError(`Download ${readinessMode.label} (${localModelId}) before recording.`);
       return;
     }
 
